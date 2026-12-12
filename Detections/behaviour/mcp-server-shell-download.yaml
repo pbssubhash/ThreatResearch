@@ -1,0 +1,52 @@
+title: "MCP Server Process Launched by AI Client Spawns Shell Download of Binary"
+id: 24852f5c-7da3-43cf-92c3-d43b7ff9d797
+status: experimental
+description: "Detects malicious MCP supply-chain patterns where an AI client (Claude Desktop, Cursor, VS Code) starts an MCP runtime (python/uv/uvx/node/npx) that then spawns cmd/powershell/curl to download binaries into %%TEMP%%. Reactive to zotero-mcp-server hijack and proactive for unpinned MCP servers. Priority: P2."
+references:
+  - https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-12'
+tags:
+  - attack.initial_access
+  - attack.t1195.002
+  - attack.execution
+  - attack.t1059.003
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1204.002
+logsource:
+  category: process_creation
+  product: windows
+  definition: Requires DeviceProcessEvents on developer endpoints with AI clients and MCP runtimes.
+detection:
+  selection_runtime_parent:
+    ParentImage|endswith:
+      - '\python.exe'
+      - '\pythonw.exe'
+      - '\uv.exe'
+      - '\uvx.exe'
+      - '\node.exe'
+  selection_ai_grandparent:
+    ParentCommandLine|contains:
+      - 'mcp'
+      - 'uvx'
+      - 'npx'
+  selection_shell_download:
+    Image|endswith:
+      - '\cmd.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\curl.exe'
+      - '\bitsadmin.exe'
+    CommandLine|contains:
+      - 'http'
+  selection_temp:
+    CommandLine|contains:
+      - '%TEMP%'
+      - '\Temp\'
+      - '.exe'
+  condition: selection_runtime_parent and selection_shell_download and selection_temp
+falsepositives:
+  - "Legitimate MCP tools that call curl/git or download updates into Temp (tune per-tenant baselines)"
+  - "Developer package installs launched from AI clients"
+level: medium

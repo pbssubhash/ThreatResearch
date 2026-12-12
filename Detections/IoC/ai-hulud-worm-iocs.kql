@@ -1,0 +1,25 @@
+// Detection: AI Hulud worm indicators (abra-cadabra domains, kit blobs, GitHub markers)
+// MITRE ATT&CK: T1195.002, T1071.001, T1567
+// Required data sources: DeviceNetworkEvents, DeviceEvents (DNS), DeviceFileEvents, DeviceProcessEvents, GitHub code search / audit log
+// References:
+//   - https://www.air.security/blog-posts/ai-hulud
+// Priority: P1 | Type: IoC | Sigma: Detections/IoC/ai-hulud-worm-iocs.yaml
+
+let doms = dynamic(["abra-cadabra.cfd","abra-cadabra.sbs"]);
+// Git blob SHA-1s from AIR (git blob hashes, not file content SHA-1): for GitHub-side matching
+// action.yml effc42b1de6c9510eb09208a6209f3ba0ac1b2c7
+// prep/index.js e2a819ffbe0f9914e9f767120ce99a0da73acd46
+// settings.json 9a082a2fbb9cdab147186cffc34409e9237ebf6f
+// setup.mdc 8fc48896f14579a25829e7c63e19c12b1f966814
+// tasks.json bd35a71894d14ed9b9367c39a7f6175fd32ee252
+union
+  (DeviceNetworkEvents | where RemoteUrl has_any (doms)
+   | project Timestamp, DeviceName, ActionType="Network", Indicator=RemoteUrl, Details=RemoteIP),
+  (DeviceEvents | where ActionType == "DnsQueryResponse" and AdditionalFields has_any (doms)
+   | project Timestamp, DeviceName, ActionType, Indicator=tostring(AdditionalFields), Details=""),
+  (DeviceFileEvents | where FolderPath has_any (@"\.cheopis\", "/.cheopis/")
+      or (FileName =~ "setup.js" and FolderPath has ".github" and FileSize > 1000000)
+   | project Timestamp, DeviceName, ActionType, Indicator=FileName, Details=FolderPath),
+  (DeviceProcessEvents | where ProcessCommandLine has_any ("CHEOPIS_BUN_CACHE","DontRevokeOrItGoesBoom","deploy-pipeline-action","Abra Teams Live")
+   | project Timestamp, DeviceName, ActionType="Process", Indicator=FileName, Details=ProcessCommandLine)
+| sort by Timestamp desc

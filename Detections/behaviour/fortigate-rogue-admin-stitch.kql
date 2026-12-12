@@ -1,0 +1,17 @@
+// Detection: FortiGate rogue admin, config export and automation stitch persistence
+// MITRE ATT&CK: T1136.001, T1098, T1546, T1552.001, T1133
+// Required data sources: CommonSecurityLog (FortiGate event/system logs), FortiGate SSL VPN logs, SigninLogs / DeviceLogonEvents
+// References:
+//   - https://www.bleepingcomputer.com/news/security/exposed-ransomware-server-reveals-238-compromised-fortigate-firewalls/
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/fortigate-rogue-admin-stitch.yaml
+
+CommonSecurityLog
+| where DeviceVendor == "Fortinet"
+| where AdditionalExtensions has_any ("cfgpath=system.admin","cfgpath=system.automation-stitch","cfgpath=system.automation-action","cfgpath=system.automation-trigger")
+    or (Activity has "backup" or AdditionalExtensions has "backup" or Message has "backup")
+| extend cfgpath = extract(@"cfgpath=([^;\s]+)", 1, AdditionalExtensions),
+         cfgobj = extract(@"cfgobj=([^;]+)", 1, AdditionalExtensions),
+         admin = extract(@"user=([^;\s]+)", 1, AdditionalExtensions)
+| summarize Count=count(), Paths=make_set(cfgpath), Objects=make_set(cfgobj), SrcIPs=make_set(SourceIP)
+    by DeviceName=Computer, admin, bin(TimeGenerated, 1h)
+| sort by Count desc

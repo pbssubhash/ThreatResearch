@@ -1,0 +1,12 @@
+// Detection: OpenClaw AI agent spawning shell or PowerShell commands
+// MITRE ATT&CK: T1059.001, T1082, T1552
+// Required data sources: DeviceProcessEvents, DeviceNetworkEvents, DeviceFileEvents
+// References:
+//   - https://www.crowdstrike.com/en-us/blog/crowdstrike-openclaw-research-exposes-llm-self-enforced-security-limitations/
+// Priority: P3 | Type: Behavior | Sigma: Detections/behaviour/openclaw-agent-shell-spawn.yaml
+
+DeviceProcessEvents
+| where InitiatingProcessCommandLine has "openclaw" or InitiatingProcessParentFileName has "openclaw" or InitiatingProcessFileName has "openclaw"
+| where FileName in~ ("powershell.exe","pwsh.exe","cmd.exe","bash","sh","curl.exe","curl","wget")
+| summarize Count = count(), Cmds = make_set(ProcessCommandLine, 25) by DeviceName, AccountName, bin(Timestamp, 1h)
+| sort by Count desc

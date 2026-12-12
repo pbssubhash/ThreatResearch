@@ -1,0 +1,31 @@
+// Detection: SystemKiller BYOVD driver service and Emperador pre-encryption staging
+// MITRE ATT&CK: T1562.001, T1543.003, T1068, T1053.005, T1547.001, T1112, T1490, T1090, T1572
+// Required data sources: DeviceProcessEvents, DeviceRegistryEvents, DeviceImageLoadEvents, DeviceEvents (scheduled task creation), DeviceServiceEvents / Windows System 7045
+// References:
+//   - https://www.security.com/threat-intelligence/emperador-ransomware-pivots-affiliate
+//   - https://www.bleepingcomputer.com/news/security/emperador-ransomware-uses-new-systemkiller-tool-to-disable-security/
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/systemkiller-emperador-staging.yaml
+
+// Driver service + tool execution from Emperador/SystemKiller staging paths
+union DeviceProcessEvents, DeviceRegistryEvents, DeviceImageLoadEvents
+| where FileName has_any ("systemkiller", "KSLDriver")
+   or FolderPath has @"\Windows\Temp\e\"
+   or ProcessCommandLine has_any ("--kill-svc", "systemkiller.exe once", "-em full")
+   or (RegistryKey endswith @"\CurrentControlSet\Services\SystemKiller")
+   or (RegistryValueName == "WindowsUpdate" and RegistryKey has @"\CurrentVersion\Run")
+| project Timestamp, DeviceName, ActionType, FileName, FolderPath, ProcessCommandLine,
+          RegistryKey, RegistryValueName, RegistryValueData, InitiatingProcessFileName
+| sort by Timestamp desc
+;
+// WUCache scheduled task creation
+DeviceEvents
+| where ActionType == "ScheduledTaskCreated"
+| extend TaskName = tostring(parse_json(AdditionalFields).TaskName)
+| where TaskName has "WUCache"
+| project Timestamp, DeviceName, ActionType, TaskName, AdditionalFields
+;
+// Mass LocalAccountTokenFilterPolicy=1 (Emperador set this widely)
+DeviceRegistryEvents
+| where RegistryValueName == "LocalAccountTokenFilterPolicy" and RegistryValueData == "1"
+| summarize Hosts = dcount(DeviceId), Devices = make_set(DeviceName, 50) by bin(Timestamp, 4h)
+| where Hosts > 5

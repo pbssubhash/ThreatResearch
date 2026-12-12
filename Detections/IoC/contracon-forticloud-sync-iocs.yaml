@@ -1,0 +1,33 @@
+title: "Contracon Ransomware and forticloud-sync FortiGate Backdoor Indicators"
+id: 42e5ec79-f7ea-4cbb-b97c-ae15bd67695e
+status: experimental
+description: "Detects Contracon ransomware and FortiGate backdoor indicators from SOCRadar's exposed staging-server analysis: rogue admin forticloud-sync, automation stitch names Automatically Syncing / Forticloud-Sync, encrypted extension .t3zkep, and ransom note README-CONTRACON.txt. Reactive. Priority: P1."
+references:
+  - https://www.bleepingcomputer.com/news/security/exposed-ransomware-server-reveals-238-compromised-fortigate-firewalls/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-12'
+tags:
+  - attack.persistence
+  - attack.t1136.001
+  - attack.t1546
+  - attack.impact
+  - attack.t1486
+logsource:
+  category: file_event
+  definition: Requires FortiGate CommonSecurityLog and/or DeviceFileEvents for ransom artifacts.
+detection:
+  selection_admin:
+    User|contains: 'forticloud-sync'
+  selection_stitch:
+    Message|contains:
+      - 'forticloud-sync'
+      - 'Automatically Syncing'
+      - 'Forticloud-Sync'
+  selection_ransom_note:
+    TargetFilename|endswith: '\README-CONTRACON.txt'
+  selection_extension:
+    TargetFilename|endswith: '.t3zkep'
+  condition: selection_admin or selection_stitch or selection_ransom_note or selection_extension
+falsepositives:
+  - "Extremely unlikely for ransom note/extension; verify FortiGate admin/stitch names against approved automation"
+level: critical

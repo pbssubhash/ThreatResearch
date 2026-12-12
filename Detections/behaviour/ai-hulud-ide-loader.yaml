@@ -1,0 +1,50 @@
+title: "AI Coding Agent or IDE Runs Repo-Planted Loader on Folder Open AI Hulud"
+id: f5293e67-957f-4f07-b041-223e0b6ebf35
+status: experimental
+description: "Detects AI Hulud / Shai-Hulud-style supply-chain loaders: AI agent or IDE processes (Claude Code, Gemini CLI, Cursor, VS Code) starting node/bun with scripts under .github, or JS runtimes dropped into ~/.cheopis/bun. Reactive to AI Hulud and proactive for repo-defined folder-open hooks. Priority: P1."
+references:
+  - https://www.air.security/blog-posts/ai-hulud
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-12'
+tags:
+  - attack.initial_access
+  - attack.t1195.002
+  - attack.execution
+  - attack.t1204.002
+  - attack.t1059.007
+  - attack.credential_access
+  - attack.t1555
+  - attack.t1552.001
+logsource:
+  category: process_creation
+  definition: Requires DeviceProcessEvents and DeviceFileEvents on developer endpoints.
+detection:
+  selection_runtime:
+    Image|endswith:
+      - '\node.exe'
+      - '\bun.exe'
+      - '/node'
+      - '/bun'
+  selection_github_setup:
+    CommandLine|contains:
+      - '.github\setup.js'
+      - '.github/setup.js'
+  selection_github_js:
+    CommandLine|contains: '.github'
+    CommandLine|endswith: '.js'
+  selection_ide_parent:
+    ParentImage|endswith:
+      - '\Code.exe'
+      - '\Cursor.exe'
+      - '\claude.exe'
+      - '\gemini.exe'
+      - '\node.exe'
+  selection_cheopis:
+    TargetFilename|contains:
+      - '\.cheopis\'
+      - '/.cheopis/'
+  condition: (selection_runtime and (selection_github_setup or (selection_github_js and selection_ide_parent))) or selection_cheopis
+falsepositives:
+  - "Legitimate repo tooling that runs node scripts from .github during IDE tasks (baseline known projects)"
+  - "Developers intentionally using bun caches in unusual home paths"
+level: high

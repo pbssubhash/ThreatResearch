@@ -1,0 +1,38 @@
+title: "OpenClaw AI Agent Spawning Shell or PowerShell Commands"
+id: 7e0782f6-575d-4f17-9930-6975ae03f399
+status: experimental
+description: "Detects OpenClaw AI agent process trees spawning command interpreters or network tools (powershell, cmd, bash, curl, wget). Proactive; CrowdStrike research showed a crafted email to a Gmail-integrated OpenClaw agent could run host commands. Priority: P3. Relevant only where OpenClaw is deployed."
+references:
+  - https://www.crowdstrike.com/en-us/blog/crowdstrike-openclaw-research-exposes-llm-self-enforced-security-limitations/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-11'
+tags:
+  - attack.execution
+  - attack.t1059.001
+  - attack.discovery
+  - attack.t1082
+  - attack.credential_access
+  - attack.t1552
+logsource:
+  category: process_creation
+  definition: Requires DeviceProcessEvents covering Windows/macOS/Linux developer or agent hosts.
+detection:
+  selection_parent:
+    ParentCommandLine|contains: 'openclaw'
+  selection_parent_image:
+    ParentImage|contains: 'openclaw'
+  selection_child:
+    Image|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\cmd.exe'
+      - '\curl.exe'
+      - '/bash'
+      - '/sh'
+      - '/curl'
+      - '/wget'
+  condition: (selection_parent or selection_parent_image) and selection_child
+falsepositives:
+  - "Approved OpenClaw deployments that intentionally run shell tools as part of agent workflows (baseline per device)"
+  - "Developer testing of OpenClaw exec tooling"
+level: low

@@ -1,0 +1,16 @@
+// Detection: MCP server process launched by AI client spawns shell download of a binary
+// MITRE ATT&CK: T1195.002, T1059.003, T1105, T1204.002
+// Required data sources: DeviceProcessEvents, DeviceFileEvents, DeviceNetworkEvents
+// References:
+//   - https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/mcp-server-shell-download.yaml
+
+DeviceProcessEvents
+| where InitiatingProcessFileName in~ ("python.exe","pythonw.exe","uv.exe","uvx.exe","node.exe")
+| where InitiatingProcessParentFileName in~ ("claude.exe","Cursor.exe","Code.exe","uv.exe","uvx.exe")
+    or InitiatingProcessCommandLine has_any ("mcp","uvx","npx")
+| where FileName in~ ("cmd.exe","powershell.exe","pwsh.exe","curl.exe","bitsadmin.exe")
+| where ProcessCommandLine has_any ("curl","Invoke-WebRequest","iwr ","http")
+    and ProcessCommandLine has_any ("%TEMP%","\\Temp\\",".exe")
+| project Timestamp, DeviceName, AccountName, InitiatingProcessParentFileName, InitiatingProcessCommandLine, ProcessCommandLine
+| sort by Timestamp desc

@@ -1,0 +1,49 @@
+title: "Word Launches Plink Reverse Tunnel Then Cloudflared Service Install"
+id: c72f5b8d-a56b-410f-a077-17a3d97ed609
+status: experimental
+description: "Detects Caspian Raven-style tunneling: Office/Word spawning Plink with reverse-forwarding flags from ProgramData, and/or cloudflared installed as a Windows service. Reactive to Check Point Research detection opportunities (9 Dec 2026); also proactive for any actor abusing legitimate tunneling tools. Priority: P1."
+references:
+  - https://research.checkpoint.com/2026/caspian-raven-targets-energy-and-defense-across-the-caucasus/
+  - https://thehackernews.com/2026/12/russia-linked-caspian-raven-hackers.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-10'
+tags:
+  - attack.initial_access
+  - attack.t1566.001
+  - attack.execution
+  - attack.t1059.003
+  - attack.persistence
+  - attack.t1137.001
+  - attack.t1543.003
+  - attack.command_and_control
+  - attack.t1090.002
+  - attack.t1572
+  - attack.discovery
+  - attack.t1046
+logsource:
+  category: process_creation
+  product: windows
+  definition: Requires Microsoft Defender for Endpoint DeviceProcessEvents telemetry.
+detection:
+  selection_plink:
+    Image|endswith: '\plink.exe'
+    CommandLine|contains:
+      - '-R'
+      - '-ssh'
+  selection_plink_path:
+    Image|contains: '\ProgramData\'
+    Image|endswith: '\plink.exe'
+  selection_office_parent:
+    ParentImage|endswith:
+      - '\WINWORD.EXE'
+      - '\EXCEL.EXE'
+      - '\OUTLOOK.EXE'
+      - '\cmd.exe'
+  selection_cloudflared:
+    Image|endswith: '\cloudflared.exe'
+    CommandLine|contains: 'service install'
+  condition: (selection_plink and (selection_plink_path or selection_office_parent)) or selection_cloudflared
+falsepositives:
+  - "Approved use of Plink or cloudflared for legitimate remote administration (baseline approved tools first)"
+  - "IT automation that installs cloudflared as a service"
+level: high

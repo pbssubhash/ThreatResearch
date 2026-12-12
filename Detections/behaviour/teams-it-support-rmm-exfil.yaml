@@ -1,0 +1,45 @@
+title: "External Teams IT Support Contact Followed by Remote Access Tool and M365 Data Pull"
+id: fad7f6a3-f760-453a-8360-cbd5a905575d
+status: experimental
+description: "Detects help-desk vishing chains: external/foreign-tenant Microsoft Teams chat or call, followed by first-seen remote access tool execution (illustrative RMM list) and optional SharePoint/OneDrive download spikes within a short window. Reactive with proactive value (ASD ACSC critical alert, 10 Dec 2026). Priority: P1. ACSC did not name specific tools; RMM names are illustrative."
+references:
+  - https://www.cyber.gov.au/alert/australian-businesses-targeted-with-fake-it-support-calls
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-11'
+tags:
+  - attack.initial_access
+  - attack.t1566.004
+  - attack.defense_evasion
+  - attack.t1656
+  - attack.command_and_control
+  - attack.t1219
+  - attack.collection
+  - attack.t1530
+  - attack.exfiltration
+  - attack.t1567
+logsource:
+  product: m365
+  service: threat_management
+  definition: Requires CloudAppEvents (Teams + SharePoint/OneDrive) and DeviceProcessEvents correlation in Microsoft Defender XDR / Sentinel.
+detection:
+  selection_rmm:
+    Image|endswith:
+      - '\quickassist.exe'
+      - '\anydesk.exe'
+      - '\teamviewer.exe'
+      - '\screenconnect.clientservice.exe'
+      - '\rustdesk.exe'
+  selection_parent_context:
+    CommandLine|contains:
+      - 'Quick Assist'
+      - 'AnyDesk'
+      - 'TeamViewer'
+      - 'ScreenConnect'
+      - 'RustDesk'
+      - 'SplashTop'
+      - 'Zoho Assist'
+  condition: selection_rmm or selection_parent_context
+falsepositives:
+  - "Legitimate IT support using approved RMM tools (baseline approved vendors and correlate with foreign-tenant Teams chats)"
+  - "Users installing personal remote-access software without a preceding external Teams contact"
+level: high

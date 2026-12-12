@@ -1,0 +1,19 @@
+// Detection: AI coding agent or IDE runs repo-planted loader on folder open (AI Hulud)
+// MITRE ATT&CK: T1195.002, T1204.002, T1059.007, T1555, T1552.001
+// Required data sources: DeviceProcessEvents, DeviceFileEvents, GitHub audit / push logs
+// References:
+//   - https://www.air.security/blog-posts/ai-hulud
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/ai-hulud-ide-loader.yaml
+
+DeviceProcessEvents
+| where FileName in~ ("node.exe","bun.exe","node","bun")
+| where ProcessCommandLine has_any (@".github\setup.js", ".github/setup.js")
+    or (InitiatingProcessFileName in~ ("Code.exe","Cursor.exe","claude.exe","gemini.exe","node.exe")
+        and ProcessCommandLine matches regex @"\.github[\\/][^\s\"]+\.js")
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, InitiatingProcessCommandLine, ProcessCommandLine
+| union (
+    DeviceFileEvents
+    | where FolderPath has_any (@"\.cheopis\", "/.cheopis/")
+    | project Timestamp, DeviceName, AccountName=InitiatingProcessAccountName, InitiatingProcessFileName, InitiatingProcessCommandLine=FolderPath, ProcessCommandLine=FileName
+  )
+| sort by Timestamp desc

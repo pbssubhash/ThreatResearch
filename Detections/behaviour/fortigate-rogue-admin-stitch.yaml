@@ -1,0 +1,37 @@
+title: "FortiGate Rogue Admin Config Export and Automation Stitch Persistence"
+id: facba9c7-ed4d-485a-b718-0217b6ea846c
+status: experimental
+description: "Detects FortiGate config-change events for rogue admin creation, automation stitch/trigger/action changes, and full configuration backups/exports. Reactive to Contracon ransomware affiliate backdoors (SOCRadar/BleepingComputer) and proactive for general FortiGate persistence patterns. Priority: P1."
+references:
+  - https://www.bleepingcomputer.com/news/security/exposed-ransomware-server-reveals-238-compromised-fortigate-firewalls/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-12'
+tags:
+  - attack.persistence
+  - attack.t1136.001
+  - attack.t1098
+  - attack.t1546
+  - attack.credential_access
+  - attack.t1552.001
+  - attack.initial_access
+  - attack.t1133
+logsource:
+  category: firewall
+  product: fortinet
+  definition: Requires FortiGate event/system logs with config-change audit enabled in CommonSecurityLog.
+detection:
+  selection_vendor:
+    DeviceVendor|contains: 'Fortinet'
+  selection_cfg:
+    Message|contains:
+      - 'cfgpath=system.admin'
+      - 'cfgpath=system.automation-stitch'
+      - 'cfgpath=system.automation-action'
+      - 'cfgpath=system.automation-trigger'
+  selection_backup:
+    Message|contains: 'backup'
+  condition: selection_vendor and (selection_cfg or selection_backup)
+falsepositives:
+  - "Authorized FortiGate admin provisioning and automation-stitch changes during change windows"
+  - "Scheduled configuration backups by approved management tooling"
+level: high

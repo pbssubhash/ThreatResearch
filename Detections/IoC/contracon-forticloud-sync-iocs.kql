@@ -1,0 +1,19 @@
+// Detection: Contracon ransomware and forticloud-sync FortiGate backdoor indicators
+// MITRE ATT&CK: T1136.001, T1546, T1486
+// Required data sources: CommonSecurityLog (FortiGate), DeviceFileEvents; ESXi hosts need separate monitoring
+// References:
+//   - https://www.bleepingcomputer.com/news/security/exposed-ransomware-server-reveals-238-compromised-fortigate-firewalls/
+// Priority: P1 | Type: IoC | Sigma: Detections/IoC/contracon-forticloud-sync-iocs.yaml
+
+union
+  (CommonSecurityLog
+   | where DeviceVendor == "Fortinet"
+   | where AdditionalExtensions has_any ("forticloud-sync","Automatically Syncing","Forticloud-Sync")
+      or SourceUserName =~ "forticloud-sync"
+      or DestinationUserName =~ "forticloud-sync"
+      or Message has_any ("forticloud-sync","Automatically Syncing","Forticloud-Sync")
+   | project TimeGenerated, DeviceName=Computer, ActionType=Activity, Indicator=Message, SourceIP, SourceUserName),
+  (DeviceFileEvents
+   | where FileName =~ "README-CONTRACON.txt" or FileName endswith ".t3zkep"
+   | project TimeGenerated=Timestamp, DeviceName, ActionType, Indicator=FileName, FolderPath, SHA256)
+| sort by TimeGenerated desc
