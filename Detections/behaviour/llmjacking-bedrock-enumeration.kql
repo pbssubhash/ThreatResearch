@@ -1,0 +1,31 @@
+// Detection: LLMjacking: model-access enumeration then invocation burst by an unusual cloud identity
+// MITRE ATT&CK: T1496.004, T1526, T1078.004, T1087.004
+// Required data sources: AWSCloudTrail with Bedrock management and data events (model invocation logging enabled); optionally AzureDiagnostics/AzureMetrics for Azure OpenAI
+// References:
+//   - https://www.invictus-ir.com/blog/nine-lives-of-a-stolen-token
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/llmjacking-bedrock-enumeration.yaml
+
+// LLMjacking: new or bursty Bedrock usage per identity (Sentinel AWSCloudTrail)
+let Lookback = 1d;
+let Baseline = 30d;
+let BedrockEvents = dynamic(["ListFoundationModels","GetFoundationModelAvailability","PutUseCaseForModelAccess","CreateFoundationModelAgreement","InvokeModel","InvokeModelWithResponseStream","Converse","ConverseStream"]);
+let Known = AWSCloudTrail
+    | where TimeGenerated between (ago(Baseline) .. ago(Lookback))
+    | where EventSource == "bedrock.amazonaws.com"
+    | distinct UserIdentityArn;
+AWSCloudTrail
+| where TimeGenerated > ago(Lookback)
+| where EventSource == "bedrock.amazonaws.com" and EventName in (BedrockEvents)
+| extend ModelId = tostring(parse_json(RequestParameters).modelId)
+| summarize Calls = count(),
+            Invokes = countif(EventName startswith "Invoke" or EventName startswith "Converse"),
+            Errors = countif(isnotempty(ErrorCode)),
+            Models = dcount(ModelId), ModelList = make_set(ModelId, 20),
+            SrcIPs = dcount(SourceIpAddress), IPList = make_set(SourceIpAddress, 20),
+            Regions = make_set(AWSRegion), UAs = make_set(UserAgent, 5),
+            FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated)
+          by UserIdentityArn, UserIdentityType, bin(TimeGenerated, 1h)
+| extend NewIdentity = UserIdentityArn !in (Known)
+| where NewIdentity or Models >= 3 or SrcIPs >= 3 or Invokes >= 500
+| extend LongLivedKey = UserIdentityType == "IAMUser"
+| order by Invokes desc

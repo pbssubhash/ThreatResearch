@@ -1,0 +1,74 @@
+title: "Nx Console Token Theft and LLMjacking Actor IPs in AWS CloudTrail"
+id: 5b0e2f4a-8c61-4d3e-9a7b-1f2c3d4e5a01
+status: experimental
+description: "Detects AWS API activity from IP addresses Invictus IR attributed to an actor who abused a GitLab token stolen in the Nx Console compromise for AWS recon and Amazon Bedrock LLMjacking (LAPSUS$-signed extortion). Priority: P2."
+references:
+  - https://www.invictus-ir.com/blog/nine-lives-of-a-stolen-token
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-13'
+tags:
+  - attack.initial_access
+  - attack.t1078.004
+  - attack.impact
+  - attack.t1496.004
+logsource:
+  product: 'aws'
+  service: 'cloudtrail'
+detection:
+  selection:
+    sourceIPAddress:
+      - '146.70.184.68'
+      - '69.10.60.39'
+      - '47.90.213.10'
+      - '47.251.70.7'
+      - '91.200.212.202'
+      - '47.90.211.61'
+      - '47.77.228.173'
+      - '47.251.93.244'
+      - '47.251.254.86'
+      - '47.251.141.107'
+      - '85.255.177.4'
+      - '47.77.182.232'
+      - '47.77.202.180'
+      - '43.110.37.34'
+      - '47.89.255.86'
+      - '47.254.41.25'
+      - '91.200.214.139'
+      - '47.251.32.200'
+      - '43.110.33.231'
+      - '47.251.253.248'
+      - '198.11.182.125'
+      - '47.251.80.131'
+      - '85.255.179.144'
+      - '178.94.167.73'
+      - '72.240.235.96'
+      - '49.0.204.172'
+      - '166.108.233.191'
+      - '94.74.82.151'
+      - '111.119.201.8'
+      - '110.238.107.149'
+      - '190.92.210.191'
+      - '188.239.44.54'
+      - '124.243.184.75'
+      - '119.8.183.63'
+      - '188.239.61.47'
+      - '159.138.104.183'
+      - '124.243.179.139'
+      - '124.243.146.118'
+      - '190.92.221.32'
+      - '159.138.88.49'
+      - '119.8.184.231'
+      - '111.119.239.189'
+      - '111.119.232.143'
+      - '73.138.32.130'
+      - '190.92.218.19'
+      - '2604:a00:50:6e:216:3eff:fe32:df92'
+  condition: 'selection'
+fields:
+  - eventSource
+  - eventName
+  - userIdentity.arn
+  - userAgent
+falsepositives:
+  - "Unlikely; some IPs may be shared hosting or VPN exits, so check the identity and API calls"
+level: high

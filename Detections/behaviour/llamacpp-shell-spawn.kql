@@ -1,0 +1,20 @@
+// Detection: llama.cpp server or CLI spawning a shell or interpreter (ZDI-26-1079 / ZDI-26-1071 RCE)
+// MITRE ATT&CK: T1190, T1203, T1204.002, T1059
+// Required data sources: DeviceProcessEvents, DeviceNetworkEvents (listening sockets), DeviceFileEvents (GGUF downloads) from MDE
+// References:
+//   - https://www.zerodayinitiative.com/advisories/ZDI-26-1079/
+//   - https://www.zerodayinitiative.com/advisories/ZDI-26-1071/
+// Priority: P3 | Type: Behavior | Sigma: Detections/behaviour/llamacpp-shell-spawn.yaml
+
+// llama.cpp runtime spawning shells/interpreters (MDE)
+let LlamaProcs = dynamic(["llama-server.exe","llama-cli.exe","llama-run.exe","ollama.exe","ollama_llama_server.exe","lm studio.exe","llama-server","llama-cli","llama-run","ollama"]);
+let Suspicious = dynamic(["cmd.exe","powershell.exe","pwsh.exe","wscript.exe","cscript.exe","mshta.exe","rundll32.exe","certutil.exe","bitsadmin.exe","curl.exe","sh","bash","dash","zsh","python","python3","curl","wget","nc","ncat"]);
+DeviceProcessEvents
+| where Timestamp > ago(14d)
+| where tolower(InitiatingProcessFileName) in (LlamaProcs)
+| where tolower(FileName) in (Suspicious)
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, InitiatingProcessCommandLine,
+          FileName, ProcessCommandLine, InitiatingProcessFolderPath
+| order by Timestamp desc
+// Exposure hunt: llama-server listening beyond loopback
+// DeviceNetworkEvents | where ActionType == "ListeningConnectionCreated" and InitiatingProcessFileName in~ ("llama-server.exe","llama-server") and LocalIP !in ("127.0.0.1","::1")

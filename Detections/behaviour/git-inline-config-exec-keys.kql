@@ -1,0 +1,28 @@
+// Detection: git -c with command-executing config keys (core.fsmonitor, diff.external) used to escape agent allowlists
+// MITRE ATT&CK: T1202, T1059, T1218, T1546
+// Required data sources: DeviceProcessEvents (MDE process creation with command lines); Sysmon Event ID 1 or auditd for non-MDE hosts
+// References:
+//   - https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-56qh-7rgp-wfgr
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/git-inline-config-exec-keys.yaml
+
+// git -c command-executing config keys, plus shells spawned by git (MDE)
+let ExecKeys = dynamic(["core.fsmonitor","diff.external","core.editor","sequence.editor","core.pager","core.sshcommand","core.hookspath","credential.helper","uploadpack.packobjectshook","gpg.program","gpg.openpgp.program"]);
+let BenignPager = @"core.pager=(cat|less|more|'')";
+let GitInline = DeviceProcessEvents
+    | where Timestamp > ago(7d)
+    | where FileName in~ ("git.exe","git")
+    | where ProcessCommandLine matches regex @"(?i)(\s-c\s|\s-c=|--config-env)"
+    | where ProcessCommandLine has_any (ExecKeys) or ProcessCommandLine matches regex @"(?i)alias\.[^=\s]+=!"
+    | where not(ProcessCommandLine matches regex BenignPager)
+    | extend Signal = "git -c exec key";
+let GitChildShell = DeviceProcessEvents
+    | where Timestamp > ago(7d)
+    | where InitiatingProcessFileName in~ ("git.exe","git")
+    | where FileName in~ ("cmd.exe","powershell.exe","pwsh.exe","sh","bash","zsh","python","python3","python.exe","curl","curl.exe","wget","nc","ncat")
+    | where InitiatingProcessCommandLine has_any (ExecKeys) or InitiatingProcessCommandLine contains "=!"
+    | extend Signal = "git spawned shell via config";
+union GitInline, GitChildShell
+| project Timestamp, DeviceName, AccountName, Signal, FileName, ProcessCommandLine,
+          InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessParentFileName
+| extend AgentParent = InitiatingProcessFileName has_any ("node","python","uv","claude","cursor","code") or InitiatingProcessParentFileName has_any ("node","python","uv","claude","cursor","code")
+| order by AgentParent desc, Timestamp desc

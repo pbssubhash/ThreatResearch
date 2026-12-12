@@ -1,0 +1,37 @@
+title: "Amazon Bedrock Model Access Enumeration or Enablement"
+id: 9d4c1e7b-2a35-4f60-b8c9-0e1f2a3b4c02
+status: experimental
+description: "Detects Amazon Bedrock model discovery and model-access enablement calls often seen when stolen AWS credentials are tested for LLMjacking. Baseline legitimate ML/platform identities and alert on the rest. Priority: P2."
+references:
+  - https://www.invictus-ir.com/blog/nine-lives-of-a-stolen-token
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-13'
+tags:
+  - attack.discovery
+  - attack.t1526
+  - attack.impact
+  - attack.t1496.004
+logsource:
+  product: 'aws'
+  service: 'cloudtrail'
+detection:
+  selection:
+    eventSource: 'bedrock.amazonaws.com'
+    eventName:
+      - 'ListFoundationModels'
+      - 'GetFoundationModelAvailability'
+      - 'PutUseCaseForModelAccess'
+      - 'CreateFoundationModelAgreement'
+      - 'ListFoundationModelAgreementOffers'
+  filter_known:
+    userIdentity.arn|contains:
+      - 'role/ml-platform'
+  condition: 'selection and not filter_known'
+fields:
+  - userIdentity.arn
+  - sourceIPAddress
+  - userAgent
+  - awsRegion
+falsepositives:
+  - "Data science or platform teams onboarding new models (replace the example filter with your own roles)"
+level: medium
