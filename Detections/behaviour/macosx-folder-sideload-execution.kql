@@ -1,0 +1,25 @@
+// Detection: Executable or DLL loaded from a hidden _MACOSX / __MACOSX folder (LNK-launched DLL side-loading)
+// MITRE ATT&CK: T1574.001, T1204.002, T1564.001, T1036
+// Required data sources: DeviceProcessEvents, DeviceImageLoadEvents (MDE); Sysmon Event ID 1 or Security 4688 with command line for Sigma
+// References:
+//   - https://www.volexity.com/blog/2026/12/10/stormbamboo-exploits-a-disaster-in-nepal-for-targeted-spear-phishing/
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/macosx-folder-sideload-execution.yaml
+
+// Code executing from _MACOSX / __MACOSX folders (LNK -> signed binary -> side-loaded DLL)
+let Lookback = 30d;
+let MacMetaRegex = @"(?i)\\_{1,2}MACOSX\\";
+union isfuzzy=true
+    (DeviceProcessEvents
+     | where Timestamp > ago(Lookback)
+     | where FolderPath matches regex MacMetaRegex
+     | project Timestamp, DeviceName, AccountName, Event = "ProcessCreated", FileName, FolderPath, SHA256,
+               ProcessCommandLine, Parent = InitiatingProcessFileName, ParentCmd = InitiatingProcessCommandLine),
+    (DeviceImageLoadEvents
+     | where Timestamp > ago(Lookback)
+     | where FolderPath matches regex MacMetaRegex and InitiatingProcessFolderPath matches regex MacMetaRegex
+     | project Timestamp, DeviceName, AccountName = InitiatingProcessAccountName, Event = "DllLoaded", FileName, FolderPath, SHA256,
+               ProcessCommandLine = InitiatingProcessCommandLine, Parent = InitiatingProcessFileName, ParentCmd = InitiatingProcessParentFileName)
+| extend LnkOrExplorerLaunch = Parent =~ "explorer.exe" or ParentCmd has ".lnk",
+         DigitOnlyName = FileName matches regex @"^\d+\.(exe|dll)$",
+         KnownSideloadDll = FileName in~ ("mpclient.dll", "libcef.dll", "duilib.dll")
+| order by Timestamp desc

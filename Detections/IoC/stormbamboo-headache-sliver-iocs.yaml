@@ -1,0 +1,26 @@
+title: "StormBamboo Actor-Controlled Domains in DNS Queries"
+id: 17ed41df-7297-4f3b-b3b6-b05150c39eb9
+status: experimental
+description: "Detects DNS resolution of domains Volexity attributed to StormBamboo for HEADACHE/SLIVER delivery and C2, watering-hole fingerprinting and a fake Lantern VPN site. Priority: P3."
+references:
+  - https://www.volexity.com/blog/2026/12/10/stormbamboo-exploits-a-disaster-in-nepal-for-targeted-spear-phishing/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-14'
+tags:
+  - attack.command_and_control
+  - attack.t1071.001
+  - attack.t1105
+logsource:
+  category: dns_query
+  product: windows
+detection:
+  selection:
+    QueryName|endswith:
+      - 'tibetanmonasteries.com'
+      - 'cloudshare.sbs'
+      - 'tibet-library.shop'
+      - 'lantern.it.com'
+  condition: 'selection'
+falsepositives:
+  - "Unlikely"
+level: high

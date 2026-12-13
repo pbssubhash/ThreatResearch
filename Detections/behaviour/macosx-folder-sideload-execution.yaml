@@ -1,0 +1,34 @@
+title: "Process Execution From _MACOSX Archive Metadata Folder"
+id: eec6a0ea-b60e-4ec2-8275-f1340e60d5eb
+status: experimental
+description: "Detects a Windows executable launched from a _MACOSX or __MACOSX folder. Attackers hide a legitimate signed binary and a side-loaded DLL in this folder and launch it via a lure LNK, as seen in StormBamboo VSHELL/NIMPLANT delivery. Legitimate macOS archive metadata folders never contain Windows executables. Priority: P2."
+references:
+  - https://www.volexity.com/blog/2026/12/10/stormbamboo-exploits-a-disaster-in-nepal-for-targeted-spear-phishing/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-14'
+tags:
+  - attack.defense_evasion
+  - attack.persistence
+  - attack.privilege_escalation
+  - attack.t1574.001
+  - attack.t1564.001
+  - attack.execution
+  - attack.t1204.002
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    Image|contains:
+      - '\\_MACOSX\'
+      - '\\__MACOSX\'
+  condition: 'selection'
+fields:
+  - Image
+  - ParentImage
+  - ParentCommandLine
+  - CommandLine
+  - Hashes
+falsepositives:
+  - "Very unlikely; possibly software packaged on a Mac that was extracted with metadata and then run"
+level: high

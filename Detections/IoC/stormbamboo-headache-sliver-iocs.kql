@@ -1,0 +1,54 @@
+// Detection: StormBamboo HEADACHE / SLIVER / VSHELL / NIMPLANT indicators (Volexity, Dec 2026)
+// MITRE ATT&CK: T1566.002, T1204.002, T1553.005, T1105, T1071.001, T1574.001, T1547.001, T1584
+// Required data sources: EmailEvents, EmailUrlInfo, DeviceNetworkEvents, DeviceFileEvents, DeviceProcessEvents, DeviceRegistryEvents; Windows DNS query logs for the Sigma rule
+// References:
+//   - https://www.volexity.com/blog/2026/12/10/stormbamboo-exploits-a-disaster-in-nepal-for-targeted-spear-phishing/
+// Priority: P3 | Type: IoC | Sigma: Detections/IoC/stormbamboo-headache-sliver-iocs.yaml
+
+// StormBamboo IoCs (Volexity, 10 Dec 2026)
+let Lookback = 90d;
+let ActorDomains = dynamic(["tibetanmonasteries.com","cloudshare.sbs","tibet-library.shop","lantern.it.com"]);
+let CompromisedHosts = dynamic(["hr.aiimsraipur.edu.in","aiimsraipur.edu.in","oorja.bsnl.in","cdn.jazenetworks.com","vizagcitypolice.gov.in","doca.gov.in"]);
+let LureFiles = dynamic(["Information on the deceased.tar.gz","AIIMS_Raipur.zip","Billing Information.zip","Application Form.zip","Case Details.zip","Reimbursement Plan.zip"]);
+let C2IPs = dynamic(["92.38.178.53","13.215.177.53","38.180.190.94"]);
+let Hashes = dynamic([
+    "2de6314cfcee03adadda4ccf2dbda18b8770e679019a84018dcb3daaa726df7e", // Information on the deceased.tar.gz
+    "380b87f8d7e457734b55b2d855355eb720b143e5ae489d64fa40ee15a177a47f", // Information on the deceased.exe (HEADACHE)
+    "5add737bf1ccfb3c2c44b866fdf00804edf831d3ba6e95e1e0d75993d597d897", // SLIVER Donut shellcode
+    "ea8eb3af368d307f6ec0a73d39f833f4f1c72ec9daf65a704e91c18517e98334", // lure DOCX
+    "8d6e11a67e154dbb6cb726879856094b150b01e8eb55bf5bd8bdd3a2b01ed703", // HEADACHE x86
+    "c6c58005c9c4652a56de670c1239c919e58c759e26245ba86a044a5e9f5f911f", // HEADACHE x64 AIIMS_Raipur.exe
+    "d1616108289cdee7aa306f2eec5c3d443a277d793abd16776c539f9aaeb08d8b", // SLIVER shellcode
+    "7e097d848add51031d75a66ea1ce70e213e1d57fefdd3a9bfcfacbc4c6e8b2ad", // .mp4.lnk (VSHELL chain)
+    "7c0f47ba44685b6e2e11844726ca4587f2e19e5e658b858ed3ea1434bb68b92e"  // .pdf.lnk (NIMPLANT chain)
+]);
+let Senders = dynamic(["itdalailama@proton.me","dalailamasoffice@proton.me","dalailamait@proton.me","abhishek.gaurav@echelonedge.com","b1788@tpech.gov.tw"]);
+union isfuzzy=true
+    (EmailEvents
+     | where Timestamp > ago(Lookback)
+     | where SenderFromAddress in~ (Senders) or SenderMailFromAddress in~ (Senders)
+     | project Timestamp, Source = "EmailEvents", Entity = RecipientEmailAddress, Indicator = SenderFromAddress, Detail = Subject),
+    (EmailUrlInfo
+     | where Timestamp > ago(Lookback)
+     | extend DecodedUrl = url_decode(Url)
+     | where UrlDomain has_any (ActorDomains) or (UrlDomain in~ (CompromisedHosts) and DecodedUrl has_any (LureFiles))
+     | project Timestamp, Source = "EmailUrlInfo", Entity = NetworkMessageId, Indicator = Url, Detail = UrlLocation),
+    (DeviceNetworkEvents
+     | where Timestamp > ago(Lookback)
+     | where RemoteIP in (C2IPs) or RemoteUrl has_any (ActorDomains)
+     | project Timestamp, Source = "DeviceNetworkEvents", Entity = DeviceName, Indicator = iff(isempty(RemoteUrl), RemoteIP, RemoteUrl), Detail = InitiatingProcessFileName),
+    (DeviceFileEvents
+     | where Timestamp > ago(Lookback)
+     | where SHA256 in (Hashes) or FileOriginUrl has_any (ActorDomains)
+        or (FileOriginUrl has_any (CompromisedHosts) and url_decode(FileOriginUrl) has_any (LureFiles))
+        or FolderPath has @"ProgramData\OWSLYLMRFL\ZVC"
+     | project Timestamp, Source = "DeviceFileEvents", Entity = DeviceName, Indicator = coalesce(SHA256, FileName), Detail = FolderPath),
+    (DeviceProcessEvents
+     | where Timestamp > ago(Lookback)
+     | where SHA256 in (Hashes) or FolderPath has @"ProgramData\OWSLYLMRFL\ZVC"
+     | project Timestamp, Source = "DeviceProcessEvents", Entity = DeviceName, Indicator = coalesce(SHA256, FileName), Detail = ProcessCommandLine),
+    (DeviceRegistryEvents
+     | where Timestamp > ago(Lookback)
+     | where RegistryKey has @"CurrentVersion\Run" and (RegistryValueName =~ "MgsRegRoot" or RegistryValueData has "OWSLYLMRFL")
+     | project Timestamp, Source = "DeviceRegistryEvents", Entity = DeviceName, Indicator = RegistryValueName, Detail = RegistryValueData)
+| order by Timestamp asc

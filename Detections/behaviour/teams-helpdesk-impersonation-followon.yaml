@@ -1,0 +1,37 @@
+title: "Remote Assistance Tool Launched on Windows Endpoint (Help-Desk Impersonation Follow-on)"
+id: 4116d3f2-0065-41b6-bb47-1a6eadf50767
+status: experimental
+description: "Detects launch of common remote assistance / remote control tools. Used as a building block to correlate with external Teams contact from accounts posing as IT support, as in the December 2026 Queensland justice department breach. Priority: P1."
+references:
+  - https://www.abc.net.au/news/2026-12-12/victims-witnesses-information-accessed-justice-dept-scam/107492478
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-14'
+tags:
+  - attack.command_and_control
+  - attack.t1219
+  - attack.initial_access
+  - attack.t1566.004
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    Image|endswith:
+      - '\\QuickAssist.exe'
+      - '\\AnyDesk.exe'
+      - '\\TeamViewer.exe'
+      - '\\ScreenConnect.WindowsClient.exe'
+      - '\\ScreenConnect.ClientService.exe'
+      - '\\rustdesk.exe'
+      - '\\msra.exe'
+      - '\\SRServer.exe'
+      - '\\ZohoMeeting.exe'
+      - '\\UltraViewer_Desktop.exe'
+  condition: 'selection'
+fields:
+  - User
+  - ParentImage
+  - CommandLine
+falsepositives:
+  - "Legitimate help desk sessions; tune by allow-listing the tools your service desk uses and correlate with external Teams contact before alerting"
+level: low

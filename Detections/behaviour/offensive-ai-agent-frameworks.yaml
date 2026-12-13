@@ -1,0 +1,33 @@
+title: "Offensive AI Agent Framework Execution"
+id: f81040f7-e6ea-4124-871e-5bb609546f8c
+status: experimental
+description: "Detects command lines referencing freely available AI attack frameworks named by Group-IB in its December 2026 report on AI-agent intrusions into financial organisations (HexStrike AI, PentAGI, CyberStrikeAI, RedAmon, Xalgorix). Priority: P3."
+references:
+  - https://www.group-ib.com/media-center/press-releases/ai-agent-financial-data-breach/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-14'
+tags:
+  - attack.resource_development
+  - attack.t1588.002
+  - attack.execution
+  - attack.t1059
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    CommandLine|contains:
+      - 'hexstrike'
+      - 'pentagi'
+      - 'cyberstrikeai'
+      - 'redamon'
+      - 'xalgorix'
+  condition: 'selection'
+fields:
+  - User
+  - Image
+  - ParentImage
+  - CommandLine
+falsepositives:
+  - "Authorised red-team or security research hosts"
+level: medium
