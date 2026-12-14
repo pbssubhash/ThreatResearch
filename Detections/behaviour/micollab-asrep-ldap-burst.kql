@@ -1,0 +1,32 @@
+// Detection: AS-REP roasting or LDAP bind burst from a Mitel MiCollab server against domain controllers
+// MITRE ATT&CK: T1558.004, T1087.002, T1110, T1210, T1187
+// Required data sources: DC Security log event 4768 (Audit Kerberos Authentication Service) in SecurityEvent; IdentityLogonEvents and IdentityQueryEvents (Defender for Identity). Check that SecurityEvent exposes PreAuthType/Status as columns in your workspace (otherwise parse EventData). Defender for Identity also has built-in AS-REP roasting and Zerologon alerts; this hunt adds the appliance-source context.
+// References:
+//   - https://thehackernews.com/2026/12/mitel-issues-revised-micollab-hardening.html
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/micollab-asrep-ldap-burst.yaml
+
+// AS-REP roasting and LDAP bursts, flagged when sourced from MiCollab / MiVB SVI servers (Sentinel + Defender for Identity)
+let Lookback = 14d;
+let MiCollabIps = dynamic(["<MiCollab-IP-1>", "<MiVB-SVI-IP-1>"]); // fill in your appliance addresses
+let AsRep = SecurityEvent
+    | where TimeGenerated > ago(Lookback)
+    | where EventID == 4768 and PreAuthType == "0" and Status == "0x0"
+    | extend SrcIp = trim_start(@"::ffff:", IpAddress)
+    | project TimeGenerated, SrcIp, Signal = strcat("AS-REP without pre-auth for ", TargetUserName, " enc=", TicketEncryptionType), Dc = Computer;
+let LdapBinds = IdentityLogonEvents
+    | where Timestamp > ago(Lookback)
+    | where Protocol =~ "LDAP" or LogonType has "LDAP"
+    | summarize Binds = count(), Accounts = dcount(AccountName), Dc = take_any(DestinationDeviceName) by SrcIp = IPAddress, Window = bin(Timestamp, 10m)
+    | where Binds >= 50 or Accounts >= 20
+    | project TimeGenerated = Window, SrcIp, Signal = strcat("LDAP bind burst: ", Binds, " binds / ", Accounts, " accounts in 10m"), Dc;
+let LdapQueries = IdentityQueryEvents
+    | where Timestamp > ago(Lookback)
+    | where Protocol =~ "LDAP" or QueryType has "Ldap" or isnotempty(Query)
+    | summarize Queries = count(), Types = make_set(QueryType, 10), Dc = take_any(DestinationDeviceName) by SrcIp = IPAddress, Window = bin(Timestamp, 10m)
+    | where Queries >= 100
+    | project TimeGenerated = Window, SrcIp, Signal = strcat("LDAP query burst: ", Queries, " queries ", tostring(Types)), Dc;
+union AsRep, LdapBinds, LdapQueries
+| extend FromMiCollab = SrcIp in (MiCollabIps)
+| where FromMiCollab or Signal startswith "AS-REP"
+| summarize FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated), Signals = make_set(Signal, 30), Dcs = make_set(Dc, 10) by SrcIp, FromMiCollab
+| order by FromMiCollab desc, FirstSeen desc

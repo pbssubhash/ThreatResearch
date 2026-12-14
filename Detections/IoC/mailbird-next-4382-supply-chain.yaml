@@ -1,0 +1,30 @@
+title: "Mailbird Next Supply Chain Malware Domain Lookup"
+id: e4b52e19-f022-446f-81c6-655601adbdfe
+status: experimental
+description: "Detects DNS lookups of domains Mailbird published for malware shipped in tampered Mailbird Next 4.38.2 Windows installers and in-app updates (December 2026). bleakmidnight.com is the primary malware domain; addwfdf.jkiuy.shop was embedded but its use is unconfirmed. Priority: P1."
+references:
+  - https://thehackernews.com/2026/12/malware-found-in-official-mailbird.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-15'
+tags:
+  - attack.initial_access
+  - attack.t1195.002
+  - attack.command_and_control
+  - attack.t1071.001
+logsource:
+  category: dns_query
+  product: windows
+detection:
+  selection_exact:
+    QueryName:
+      - 'bleakmidnight.com'
+      - 'addwfdf.jkiuy.shop'
+  selection_sub:
+    QueryName|endswith: '.bleakmidnight.com'
+  condition: '1 of selection_*'
+fields:
+  - Image
+  - QueryName
+falsepositives:
+  - "Security researchers or sandboxes resolving the indicators"
+level: high
