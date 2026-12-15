@@ -1,0 +1,44 @@
+title: "Headless Conhost Launching PowerShell Download Cradle (TerminalFix / ClickFix)"
+id: 2b178df4-e578-432b-b08f-13df65f04aa6
+status: experimental
+description: "Detects conhost.exe started with --headless to run PowerShell containing a web download primitive, as used by the TerminalFix variant of ClickFix where the victim pastes a command into Windows Terminal (Huntress, December 2026). Independent of whether the parent is explorer.exe, WindowsTerminal.exe or the Run dialog. Priority: P1."
+references:
+  - https://www.huntress.com/blog/terminalfix-lure-hands-on-keyboard-intrusion
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.execution
+  - attack.defense_evasion
+  - attack.t1204.004
+  - attack.t1059.001
+  - attack.t1564.003
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection_conhost:
+    Image|endswith: '\\conhost.exe'
+    CommandLine|contains: '--headless'
+  selection_ps:
+    CommandLine|contains:
+      - 'powershell'
+      - 'pwsh'
+  selection_dl:
+    CommandLine|contains:
+      - 'iwr '
+      - 'Invoke-WebRequest'
+      - 'irm '
+      - 'Invoke-RestMethod'
+      - 'DownloadString'
+      - 'DownloadFile'
+      - 'Start-BitsTransfer'
+      - 'curl '
+      - '-OutF'
+  condition: 'all of selection_*'
+fields:
+  - ParentImage
+  - CommandLine
+  - User
+falsepositives:
+  - "Rare; some admin or packaging scripts use headless conhost, review and allowlist by script path"
+level: high

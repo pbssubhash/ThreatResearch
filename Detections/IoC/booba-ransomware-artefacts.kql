@@ -1,0 +1,16 @@
+// Detection: Booba Project ransomware artefacts: .booba encrypted files and booba.txt ransom note
+// MITRE ATT&CK: T1486, T1021.001, T1047, T1078
+// Required data sources: DeviceFileEvents (or Sysmon EID 11)
+// References:
+//   - https://unit42.paloaltonetworks.com/booba-project-extortion/
+// Priority: P2 | Type: IoC | Sigma: Detections/IoC/booba-ransomware-artefacts.yaml
+
+// Booba Project ransomware note / extension (MDE)
+DeviceFileEvents
+| where Timestamp > ago(7d)
+| where ActionType in ("FileCreated", "FileRenamed", "FileModified")
+| where FileName =~ "booba.txt" or FileName endswith ".booba"
+| summarize Files = dcount(FolderPath), Notes = countif(FileName =~ "booba.txt"), Sample = make_set(FolderPath, 5), FirstSeen = min(Timestamp), LastSeen = max(Timestamp)
+    by DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, InitiatingProcessAccountName
+| where Notes > 0 or Files >= 20
+| order by FirstSeen asc

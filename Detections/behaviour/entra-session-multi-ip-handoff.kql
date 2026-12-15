@@ -1,0 +1,28 @@
+// Detection: Entra ID session reused from a second IP or ASN within minutes (AitM rapid session handoff)
+// MITRE ATT&CK: T1550.004, T1557, T1078.004
+// Required data sources: SigninLogs, AADNonInteractiveUserSignInLogs (with SessionId and AutonomousSystemNumber)
+// References:
+//   - https://www.bleepingcomputer.com/news/security/hostile-harbor-phishing-kit-hijacks-microsoft-365-accounts-in-seconds/
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/entra-session-multi-ip-handoff.yaml
+
+// AitM rapid session handoff + one IP signing in many users (Sentinel)
+let Lookback = 1d;
+let CorpEgress = dynamic([]); // add known corporate / proxy egress IPs
+let S = union SigninLogs, AADNonInteractiveUserSignInLogs
+    | where TimeGenerated > ago(Lookback)
+    | where ResultType == 0 or ResultType == "0"
+    | where IPAddress !in (CorpEgress)
+    | project TimeGenerated, UserPrincipalName, SessionId, IPAddress, ASN = tostring(AutonomousSystemNumber), AppDisplayName;
+let Handoff = S
+    | where isnotempty(SessionId)
+    | summarize Start = min(TimeGenerated), End = max(TimeGenerated), Ips = make_set(IPAddress, 10), Asns = make_set(ASN, 10), Apps = make_set(AppDisplayName, 10) by UserPrincipalName, SessionId
+    | where array_length(Ips) >= 2 and array_length(Asns) >= 2 and End - Start <= 10m
+    | extend Signal = "Session used from multiple IPs/ASNs within 10m";
+let SharedIp = S
+    | summarize Users = make_set(UserPrincipalName, 50), Start = min(TimeGenerated), End = max(TimeGenerated) by IPAddress, bin(TimeGenerated, 1h)
+    | where array_length(Users) >= 3
+    | mv-expand UserPrincipalName = Users to typeof(string)
+    | extend Signal = strcat("IP ", IPAddress, " signed in ", tostring(array_length(Users)), " users in 1h"), Ips = pack_array(IPAddress);
+union Handoff, SharedIp
+| project Start, UserPrincipalName, Signal, Ips, Asns, Apps
+| order by Start desc

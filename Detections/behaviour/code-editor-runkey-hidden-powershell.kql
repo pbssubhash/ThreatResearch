@@ -1,0 +1,26 @@
+// Detection: Code editor process writing a Run key or spawning hidden PowerShell (malicious VS Code / Open VSX extension persistence)
+// MITRE ATT&CK: T1176, T1547.001, T1059.001, T1102
+// Required data sources: DeviceRegistryEvents, DeviceProcessEvents (or Sysmon EID 13 / EID 1)
+// References:
+//   - https://unit42.paloaltonetworks.com/open-vsx-solidity-malware-ethereum/
+// Priority: P3 | Type: Behavior | Sigma: Detections/behaviour/code-editor-runkey-hidden-powershell.yaml
+
+// Code editor / extension host persistence and hidden PowerShell (MDE)
+let Editors = dynamic(["code.exe", "code - insiders.exe", "vscodium.exe", "cursor.exe", "windsurf.exe"]);
+let RunKeys = DeviceRegistryEvents
+    | where Timestamp > ago(14d)
+    | where ActionType == "RegistryValueSet"
+    | where RegistryKey has_any (@"\CurrentVersion\Run", @"\CurrentVersion\RunOnce")
+    | where tolower(InitiatingProcessFileName) in (Editors)
+        or (InitiatingProcessFileName =~ "node.exe" and tolower(InitiatingProcessParentFileName) in (Editors))
+    | project Timestamp, DeviceName, Signal = strcat("Run key ", RegistryValueName, " = ", RegistryValueData), InitiatingProcessFileName, InitiatingProcessCommandLine;
+let HiddenPs = DeviceProcessEvents
+    | where Timestamp > ago(14d)
+    | where FileName in~ ("powershell.exe", "pwsh.exe")
+    | where tolower(InitiatingProcessFileName) in (Editors)
+        or (InitiatingProcessFileName =~ "node.exe" and tolower(InitiatingProcessParentFileName) in (Editors))
+    | where ProcessCommandLine has_any ("-enc", "-EncodedCommand", "FromBase64String", "IEX", "Invoke-Expression", "DownloadString", "iwr ", "Invoke-WebRequest")
+        or ProcessCommandLine matches regex @"(?i)-w(indowstyle)?\s+h(idden)?"
+    | project Timestamp, DeviceName, Signal = strcat("Editor spawned PS: ", substring(ProcessCommandLine, 0, 300)), InitiatingProcessFileName, InitiatingProcessCommandLine;
+union RunKeys, HiddenPs
+| order by Timestamp desc

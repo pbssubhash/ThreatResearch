@@ -1,0 +1,27 @@
+// Detection: GitHub branch-protection bypass push to default branch or CI script change printing encoded secrets (Bex-style CI log exfiltration)
+// MITRE ATT&CK: T1195.002, T1078, T1552.001, T1562.001, T1567
+// Required data sources: GitHub organization/enterprise audit log (streamed to Sentinel), DeviceNetworkEvents on self-hosted runners
+// References:
+//   - https://thehackernews.com/2026/12/bex-supply-chain-attack-dumps.html
+// Priority: P3 | Type: Behavior | Sigma: Detections/behaviour/github-branch-protection-bypass-ci-exfil.yaml
+
+// GitHub audit: branch-protection bypass / weakening and short-lived bot branches (Sentinel GitHub audit log connector; adjust table/column names to your ingestion)
+let Lookback = 7d;
+let Sensitive = dynamic(["protected_branch.policy_override", "protected_branch.destroy", "protected_branch.update_admin_enforced", "protected_branch.update_pull_request_reviews_enforcement_level"]);
+let Bypass = GitHubAuditLogPolling_CL
+    | where TimeGenerated > ago(Lookback)
+    | where action_s in (Sensitive)
+    | project TimeGenerated, Actor = actor_s, Repo = repo_s, Signal = action_s;
+let BotBranches = GitHubAuditLogPolling_CL
+    | where TimeGenerated > ago(Lookback)
+    | where actor_s endswith "[bot]"
+    | where action_s in ("git.push", "workflows.created_workflow_run", "workflows.completed_workflow_run", "repo.create_branch", "repo.destroy_branch")
+    | summarize Actions = make_set(action_s), Start = min(TimeGenerated), End = max(TimeGenerated) by Actor = actor_s, Repo = repo_s
+    | where Actions has "workflow" and End - Start < 1h
+    | project TimeGenerated = Start, Actor, Repo, Signal = strcat("Bot push + workflow run within 1h: ", strcat_array(Actions, ","));
+let Exfil = DeviceNetworkEvents
+    | where Timestamp > ago(Lookback)
+    | where RemoteIP == "109.238.87.4"
+    | project TimeGenerated = Timestamp, Actor = InitiatingProcessAccountName, Repo = DeviceName, Signal = strcat("Bex exfil endpoint ", RemoteIP, ":", tostring(RemotePort));
+union Bypass, BotBranches, Exfil
+| order by TimeGenerated desc

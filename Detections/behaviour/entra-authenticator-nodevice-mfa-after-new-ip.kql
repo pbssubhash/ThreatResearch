@@ -1,0 +1,38 @@
+// Detection: Entra ID authenticator registration named NO_DEVICE or MFA method added minutes after a new-IP sign-in (Hostile Harbor AitM)
+// MITRE ATT&CK: T1556.006, T1098.005, T1557, T1078.004
+// Required data sources: Entra ID AuditLogs (Authentication Methods), SigninLogs; optional OfficeActivity / CloudAppEvents for inbox rules
+// References:
+//   - https://www.bleepingcomputer.com/news/security/hostile-harbor-phishing-kit-hijacks-microsoft-365-accounts-in-seconds/
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/entra-authenticator-nodevice-mfa-after-new-ip.yaml
+
+// Hostile Harbor: NO_DEVICE authenticator, or MFA registration shortly after a sign-in from a never-before-seen IP (Sentinel)
+let Lookback = 3d;
+let Baseline = 30d;
+let Reg = AuditLogs
+    | where TimeGenerated > ago(Lookback)
+    | where LoggedByService == "Authentication Methods" or OperationName has "security info"
+    | where OperationName has_any ("registered security info", "changed default security info", "registered all required security info", "Update user")
+    | extend Upn = tolower(tostring(TargetResources[0].userPrincipalName)),
+             RegIp = tostring(InitiatedBy.user.ipAddress),
+             Raw = strcat(tostring(TargetResources), tostring(AdditionalDetails), ResultDescription)
+    | project RegTime = TimeGenerated, Upn, RegIp, OperationName, Raw;
+let NoDevice = Reg
+    | where Raw has "NO_DEVICE"
+    | extend Signal = "Authenticator named NO_DEVICE registered";
+let KnownIps = SigninLogs
+    | where TimeGenerated between (ago(Baseline + Lookback) .. ago(Lookback))
+    | where ResultType == 0
+    | summarize by Upn = tolower(UserPrincipalName), IPAddress;
+let NewIpSignins = SigninLogs
+    | where TimeGenerated > ago(Lookback)
+    | where ResultType == 0
+    | extend Upn = tolower(UserPrincipalName)
+    | join kind=leftanti KnownIps on Upn, IPAddress
+    | project SigninTime = TimeGenerated, Upn, IPAddress, AppDisplayName, ASN = AutonomousSystemNumber, Country = tostring(LocationDetails.countryOrRegion);
+let Rapid = Reg
+    | join kind=inner NewIpSignins on Upn
+    | where RegTime between (SigninTime .. SigninTime + 30m)
+    | extend Signal = strcat("MFA registered ", tostring(datetime_diff('second', RegTime, SigninTime)), "s after sign-in from new IP ", IPAddress, " (ASN ", tostring(ASN), ", ", Country, ")");
+union NoDevice, Rapid
+| summarize Signals = make_set(Signal), FirstSeen = min(RegTime), RegIps = make_set(RegIp) by Upn
+| order by FirstSeen desc

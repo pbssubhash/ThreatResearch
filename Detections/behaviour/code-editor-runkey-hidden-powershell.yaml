@@ -1,0 +1,35 @@
+title: "Registry Run Key Set by Code Editor Process"
+id: 36b5bce2-6595-4e19-9d4e-79343e2bb5a2
+status: experimental
+description: "Detects a code editor or its extension host (VS Code and forks using Open VSX) writing a Registry Run key, as done by the malicious Open VSX Solidity extensions' autoUpdate.js persistence on Windows (Unit 42, December 2026). Priority: P3."
+references:
+  - https://unit42.paloaltonetworks.com/open-vsx-solidity-malware-ethereum/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.persistence
+  - attack.t1547.001
+  - attack.t1176
+logsource:
+  product: windows
+  category: registry_set
+detection:
+  selection_img:
+    Image|endswith:
+      - '\\Code.exe'
+      - '\\Code - Insiders.exe'
+      - '\\VSCodium.exe'
+      - '\\Cursor.exe'
+      - '\\Windsurf.exe'
+  selection_key:
+    TargetObject|contains:
+      - '\\Software\Microsoft\Windows\CurrentVersion\Run\'
+      - '\\Software\Microsoft\Windows\CurrentVersion\RunOnce\'
+  condition: 'all of selection_*'
+fields:
+  - Image
+  - TargetObject
+  - Details
+falsepositives:
+  - "Editor installers or updaters setting their own auto-start (check the value data path)"
+level: medium
