@@ -1,0 +1,26 @@
+title: "SAP NetWeaver SAML ACS POST Activity (Possible CVE-2026-120017 Forged Assertion)"
+id: acb9c9c2-9109-4285-bb74-83cd12207674
+status: experimental
+description: "Detects POST requests to the SAP NetWeaver SAML 2.0 Service Provider Assertion Consumer Service and SP metadata downloads, the request sequence Onapsis observed in exploitation of CVE-2026-120017. Use with an aggregation (3 or more ACS POSTs from one source within 30 minutes) to reduce noise. Priority: P2."
+references:
+  - https://thehackernews.com/2026/12/hackers-exploit-cvss-100-sap-netweaver.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.initial_access
+  - attack.credential_access
+  - attack.t1190
+  - attack.t1606.002
+logsource:
+  category: webserver
+detection:
+  selection_acs:
+    cs-method: 'POST'
+    cs-uri-stem|startswith: '/sap/saml2/sp/acs'
+  selection_metadata:
+    cs-method: 'GET'
+    cs-uri-stem|startswith: '/sap/saml2/sp/metadata'
+  condition: '1 of selection_*'
+falsepositives:
+  - "Normal SAML single sign-on to SAP (users posting to ACS after IdP login); alert on bursts and on sources that never hit the IdP"
+level: medium

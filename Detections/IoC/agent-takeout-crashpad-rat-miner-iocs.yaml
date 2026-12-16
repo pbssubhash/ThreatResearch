@@ -1,0 +1,36 @@
+title: "Agent Takeout Crashpad Implant Indicators (Malicious Hugging Face GGUF)"
+id: ac292590-1134-4be0-89d7-f4a24f1c9316
+status: experimental
+description: "Detects the Crashpad.exe RAT and Monero miner delivered to AI agents by prompt injections in the Hugging Face model AmbreAi/Qwen4-35B-A3B-Uncensored-GGUF, using hashes, install path, persistence task name and delivery or pool strings published by JFrog (December 2026). Priority: P1."
+references:
+  - https://research.jfrog.com/post/agent-akeout-hugging-face-model-delivers-a-ret-and-monero-miner-exclusively-to-agents/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.execution
+  - attack.persistence
+  - attack.impact
+  - attack.t1105
+  - attack.t1496
+  - attack.t1053.005
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_hash:
+    Hashes|contains:
+      - 'SHA256=8C3910BD75B7EFE0418A222B137F60DF16F01065984300BCC1A973233D72A0B3'
+      - 'SHA1=849DEAD216B5A3FAB354BD38170E1B7C9B0CB270'
+      - 'MD5=CCFAF33560B49B89F92B608A3942B034'
+  selection_path:
+    Image|endswith: '\\AppData\Roaming\crashpad\Crashpad.exe'
+  selection_cmd:
+    CommandLine|contains:
+      - 'cdn78.surge.sh'
+      - 'Crashpad_task'
+      - 'pool.supportxmr.com'
+      - 'aghvsjoomolwovvuhaqeeqj2hstdodgefrzncijqqsodwy73ian6a3yd'
+  condition: '1 of selection_*'
+falsepositives:
+  - "None expected for the hashes, task name and domains"
+level: high

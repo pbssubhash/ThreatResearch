@@ -1,0 +1,20 @@
+// Detection: Cisco ASA/FTD sensitive CLI changes (new privileged users, webvpn/crypto/ACL edits, reload) from unexpected sources
+// MITRE ATT&CK: T1190, T1136.001, T1562.004, T1529
+// Required data sources: - Cisco ASA/FTD syslog via CEF/AMA (CommonSecurityLog) with command logging (111008/111010) enabled
+// References:
+//   - https://www.bleepingcomputer.com/news/security/cisco-warns-of-max-severity-asa-ftd-firewall-flaw-exploited-in-attacks/
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/cisco-asa-ftd-sensitive-cli-changes.yaml
+
+// ASA/FTD sensitive CLI changes and restarts (Sentinel, CommonSecurityLog via Cisco ASA connector)
+let AdminBaseline = CommonSecurityLog
+    | where TimeGenerated between (ago(30d) .. ago(1d))
+    | where DeviceVendor == "Cisco" and DeviceEventClassID in ("111008","111010")
+    | distinct SourceUserName;
+CommonSecurityLog
+| where TimeGenerated > ago(1d)
+| where DeviceVendor == "Cisco" and DeviceProduct has_any ("ASA","Firepower","FTD")
+| where DeviceEventClassID in ("111008","111010")
+| where Message has_any ("privilege 15","username ","webvpn","crypto ","access-list","no logging","reload","copy ")
+| extend NewAdmin = SourceUserName !in (AdminBaseline)
+| project TimeGenerated, Computer, DeviceName, SourceUserName, SourceIP, NewAdmin, DeviceEventClassID, Message
+| order by NewAdmin desc, TimeGenerated desc

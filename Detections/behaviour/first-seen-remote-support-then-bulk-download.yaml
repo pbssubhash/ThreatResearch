@@ -1,0 +1,34 @@
+title: "Remote Support Tool Execution On Workstation"
+id: c7d0bcf1-7941-4ac2-a780-10ba1a67cda4
+status: experimental
+description: "Detects execution of common remote support and RMM tools on Windows. Used as the first stage of a correlation for helpdesk-impersonation vishing, where a caller convinces staff to grant remote access (Legal Aid NSW, December 2026). Tune by alerting only on first-seen use per device or user. Priority: P2."
+references:
+  - https://www.abc.net.au/news/2026-12-16/nsw-ai-threat-legal-aid-nsw-police-cyber-attack/107505080
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.command_and_control
+  - attack.initial_access
+  - attack.t1219
+  - attack.t1566.004
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    Image|endswith:
+      - '\\QuickAssist.exe'
+      - '\\AnyDesk.exe'
+      - '\\TeamViewer.exe'
+      - '\\TeamViewer_Service.exe'
+      - '\\ScreenConnect.ClientService.exe'
+      - '\\ScreenConnect.WindowsClient.exe'
+      - '\\rustdesk.exe'
+      - '\\SRManager.exe'
+      - '\\ZA_Connect.exe'
+      - '\\LogMeIn.exe'
+      - '\\AteraAgent.exe'
+  condition: selection
+falsepositives:
+  - "Sanctioned IT support tooling; keep only first-seen or non-sanctioned tools"
+level: low

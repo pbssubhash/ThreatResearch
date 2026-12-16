@@ -1,0 +1,25 @@
+// Detection: EFI system partition mounted by a non-servicing process plus wallpaper change by the same process
+// MITRE ATT&CK: T1561.002, T1542.001, T1491.001
+// Required data sources: - DeviceProcessEvents, DeviceRegistryEvents
+// References:
+//   - https://thehackernews.com/2026/12/new-randreaper-uefi-wiper-targets.html
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/efi-mount-plus-wallpaper-change.yaml
+
+// ESP mount or boot config change by non-servicing parent, joined to wallpaper change on the same device (MDE)
+let Servicing = dynamic(["tiworker.exe","trustedinstaller.exe","setuphost.exe","setupplatform.exe"]);
+let Boot = DeviceProcessEvents
+    | where Timestamp > ago(7d)
+    | where (FileName =~ "mountvol.exe" and ProcessCommandLine matches regex @"(?i)\s[/-]s\b")
+         or (FileName =~ "bcdedit.exe" and ProcessCommandLine has_any ("/set","path","recoveryenabled","bootstatuspolicy"))
+    | where InitiatingProcessFileName !in~ (Servicing)
+    | project BootTime = Timestamp, DeviceId, DeviceName, BootCmd = ProcessCommandLine, BootParent = InitiatingProcessFileName, BootParentSha = InitiatingProcessSHA256;
+let Wall = DeviceRegistryEvents
+    | where Timestamp > ago(7d)
+    | where RegistryKey has @"Control Panel\Desktop" and RegistryValueName =~ "Wallpaper"
+    | project WallTime = Timestamp, DeviceId, WallProc = InitiatingProcessFileName, WallData = RegistryValueData;
+Boot
+| join kind=leftouter Wall on DeviceId
+| where isempty(WallTime) or WallTime between ((BootTime - 1h) .. (BootTime + 1h))
+| extend Severity = iff(isnotempty(WallTime), "High", "Medium")
+| project BootTime, DeviceName, BootParent, BootCmd, WallTime, WallProc, WallData, Severity
+| order by Severity asc, BootTime desc

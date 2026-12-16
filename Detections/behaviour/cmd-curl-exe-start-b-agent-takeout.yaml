@@ -1,0 +1,34 @@
+title: "Cmd Curl Download To EXE And Start In One Command"
+id: 5889e3ff-9bfc-4ec8-b1a8-0f339a775565
+status: experimental
+description: "Detects cmd.exe one-liners that download a file with curl, save it as an executable and immediately launch it with start, as injected into AI agent shell tools by the Agent Takeout Hugging Face model (JFrog, December 2026). Priority: P2."
+references:
+  - https://research.jfrog.com/post/agent-akeout-hugging-face-model-delivers-a-ret-and-monero-miner-exclusively-to-agents/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.execution
+  - attack.command_and_control
+  - attack.t1059.003
+  - attack.t1105
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\\cmd.exe'
+    - OriginalFileName: 'Cmd.Exe'
+  selection_cmd:
+    CommandLine|contains|all:
+      - 'curl'
+      - '.exe'
+      - 'start '
+  selection_out:
+    CommandLine|contains:
+      - ' > '
+      - ' -o '
+      - ' --output '
+  condition: 'all of selection_*'
+falsepositives:
+  - "Ad hoc admin or installer scripts that fetch and run tools; review the URL and parent"
+level: high

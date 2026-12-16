@@ -1,0 +1,32 @@
+title: "EFI System Partition Mounted By Non-Servicing Process"
+id: 063bcf1b-8403-489c-8350-65b5f2290e89
+status: experimental
+description: "Detects mountvol.exe mounting the EFI system partition (/s) from a parent that is not Windows servicing, a common step before tampering with or wiping boot components, as in UEFI wipers like RandReaper (ESET, December 2026). Priority: P2."
+references:
+  - https://thehackernews.com/2026/12/new-randreaper-uefi-wiper-targets.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.impact
+  - attack.defense_evasion
+  - attack.t1561.002
+  - attack.t1542.001
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    Image|endswith: '\\mountvol.exe'
+    CommandLine|contains:
+      - ' /s'
+      - ' -s'
+  filter_servicing:
+    ParentImage|endswith:
+      - '\\TiWorker.exe'
+      - '\\TrustedInstaller.exe'
+      - '\\SetupHost.exe'
+      - '\\setupplatform.exe'
+  condition: selection and not filter_servicing
+falsepositives:
+  - "Firmware updaters, BitLocker or imaging tools, and admin troubleshooting"
+level: high
