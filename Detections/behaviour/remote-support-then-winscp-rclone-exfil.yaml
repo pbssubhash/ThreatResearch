@@ -1,0 +1,41 @@
+title: "WinSCP or Renamed Rclone Executed With Transfer Arguments (Luna Moth Exfiltration)"
+id: 3bef3845-8a19-4676-a2ca-659a971f5532
+status: experimental
+description: "Detects WinSCP or Rclone, including renamed copies, run with transfer or sync arguments, as used by Silent Ransom Group (Luna Moth) after callback-phishing remote access. Correlate with recent remote support tool installs (see KQL). Priority: P1."
+references:
+  - https://www.abc.net.au/news/2026-12-17/health-service-hacks-victoria/107509898
+  - https://www.ic3.gov/CSA/2025/250523.pdf
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-18'
+tags:
+  - attack.exfiltration
+  - attack.t1048
+  - attack.t1567.002
+  - attack.defense_evasion
+  - attack.t1036.003
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_rclone_pe:
+    OriginalFileName: 'rclone.exe'
+  selection_rclone_args1:
+    CommandLine|contains:
+      - ' copy '
+      - ' sync '
+  selection_rclone_args2:
+    CommandLine|contains:
+      - '--config'
+      - '--transfers'
+      - '--no-check-certificate'
+      - '--max-age'
+      - '--include'
+  selection_winscp:
+    - OriginalFileName: 'winscp.exe'
+    - Image|endswith:
+        - '\\WinSCP.exe'
+        - '\\WinSCP.com'
+  condition: 'selection_rclone_pe or all of selection_rclone_args* or selection_winscp'
+falsepositives:
+  - "IT staff or backup jobs using WinSCP/Rclone (allowlist by user, host and destination)"
+level: medium

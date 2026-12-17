@@ -1,0 +1,53 @@
+title: "Storm-3358 Wisp/AdaptixC2 Server Connections"
+id: a7691d9e-396b-4087-974a-9eec1f54467f
+status: experimental
+description: "Detects connections to Storm-3358 command and control servers published by Flare (LOLA / ARTEX research, December 2026). Priority: P1."
+references:
+  - https://flare.io/learn/resources/blog/lola-ai-agent-storm-3358-artex-driven-bank-intrusions
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-18'
+tags:
+  - attack.command_and_control
+  - attack.t1071.001
+logsource:
+  category: network_connection
+  product: windows
+detection:
+  selection:
+    DestinationIp:
+      - '199.19.95.66'
+      - '199.19.95.67'
+      - '199.19.95.68'
+      - '85.11.167.52'
+      - '85.239.144.120'
+  condition: selection
+falsepositives:
+  - "Unlikely"
+level: high
+---
+title: "Storm-3358 Wisp Implant Persistence Artifacts"
+id: 8f145110-b360-4042-bdf2-43591d442a5f
+status: experimental
+description: "Detects scheduled task, Run key and folder artifacts Flare attributes to Storm-3358 implants on Windows (DeviceSync folders, PySvc_keepalive_ tasks, DeviceSyncUpdate_ Run values). Priority: P1."
+references:
+  - https://flare.io/learn/resources/blog/lola-ai-agent-storm-3358-artex-driven-bank-intrusions
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-18'
+tags:
+  - attack.persistence
+  - attack.t1053.005
+  - attack.t1547.001
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    CommandLine|contains:
+      - 'PySvc_keepalive_'
+      - 'DeviceSyncUpdate_'
+      - '\\ProgramData\DeviceSync\'
+      - '\\ProgramData\Microsoft\DeviceSync\'
+  condition: selection
+falsepositives:
+  - "Unknown; no legitimate Microsoft product named DeviceSync is known to use C:\\ProgramData\\Microsoft\\DeviceSync (verify locally)"
+level: high

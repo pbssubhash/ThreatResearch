@@ -1,0 +1,21 @@
+// Detection: Linux process masquerading as a kernel thread ([kworker...]) but backed by an executable on disk (Storm-3358 variant)
+// MITRE ATT&CK: T1036.004, T1036.005, T1059.004
+// Required data sources: - DeviceProcessEvents, DeviceNetworkEvents (MDE for Linux)
+// References:
+//   - https://flare.io/learn/resources/blog/lola-ai-agent-storm-3358-artex-driven-bank-intrusions
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/linux-kworker-masquerade-on-disk.yaml
+
+// User-space process posing as a kernel thread (MDE for Linux)
+let KThreadNames = @"^\[(kworker|kthreadd|ksoftirqd|migration|rcu_|kswapd|watchdog|kblockd|jbd2)";
+DeviceProcessEvents
+| where Timestamp > ago(14d)
+| where ProcessCommandLine matches regex KThreadNames or FileName matches regex KThreadNames
+| join kind=leftouter (
+    DeviceNetworkEvents
+    | where Timestamp > ago(14d)
+    | where InitiatingProcessCommandLine matches regex KThreadNames
+    | summarize RemoteIPs = make_set(RemoteIP, 20), Ports = make_set(RemotePort, 20) by DeviceId, InitiatingProcessId
+  ) on DeviceId, $left.ProcessId == $right.InitiatingProcessId
+| project Timestamp, DeviceName, FileName, FolderPath, ProcessCommandLine, SHA256, AccountName,
+          InitiatingProcessFileName, InitiatingProcessCommandLine, RemoteIPs, Ports
+| sort by Timestamp desc

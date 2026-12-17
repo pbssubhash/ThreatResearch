@@ -1,0 +1,23 @@
+// Detection: AI coding agent installing a package never seen before in the org (skill rotsquatting)
+// MITRE ATT&CK: T1195.001, T1059, T1105
+// Required data sources: - DeviceProcessEvents (MDE)
+// References:
+//   - https://thehackernews.com/2026/12/ai-agents-at-fortune-500-firms-download.html
+// Priority: P3 | Type: Behavior | Sigma: Detections/behaviour/ai-agent-first-seen-package-install.yaml
+
+// First-seen package names installed by AI agent process trees (MDE)
+let Agents = dynamic(["claude","codex","gemini","cursor-agent","copilot","aider","goose","opencode"]);
+let InstallRx = @"(?i)\b(?:npm\s+(?:install|i)|pnpm\s+add|yarn\s+add|npx\s+-y|pip3?\s+install|uv\s+pip\s+install|uvx|pipx\s+install)\s+(?:-{1,2}[\w-]+\s+)*([@\w][\w\./@-]*)";
+let Installs = (lb:timespan) {
+  DeviceProcessEvents
+  | where Timestamp > ago(lb)
+  | where ProcessCommandLine matches regex InstallRx
+  | extend Pkg = tolower(extract(InstallRx, 1, ProcessCommandLine))
+  | where isnotempty(Pkg)
+};
+let Baseline = Installs(31d) | where Timestamp < ago(1d) | distinct Pkg;
+Installs(1d)
+| where InitiatingProcessCommandLine has_any (Agents) or InitiatingProcessParentFileName has_any (Agents) or InitiatingProcessFileName has_any (Agents)
+| where Pkg !in (Baseline)
+| summarize FirstSeen = min(Timestamp), Devices = dcount(DeviceId), Cmds = make_set(ProcessCommandLine, 5), Users = make_set(AccountName, 5) by Pkg
+| sort by FirstSeen desc
