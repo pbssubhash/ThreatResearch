@@ -1,0 +1,26 @@
+// Detection: Headless conhost launching PowerShell with a download cradle (ClickFix / TerminalFix variant)
+// MITRE ATT&CK: T1204.004, T1059.001, T1564.003, T1105, T1547.001
+// Required data sources: DeviceProcessEvents (or Sysmon EID 1 / Security 4688 with command line)
+// References:
+//   - https://www.huntress.com/blog/terminalfix-lure-hands-on-keyboard-intrusion
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/headless-conhost-powershell-download.yaml
+
+// Headless conhost -> PowerShell download cradle, with TerminalFix follow-on context (MDE)
+let Lookback = 7d;
+let Dl = dynamic(["iwr ", "Invoke-WebRequest", "irm ", "Invoke-RestMethod", "DownloadString", "DownloadFile", "Start-BitsTransfer", "curl ", "-OutF"]);
+let Hits = DeviceProcessEvents
+    | where Timestamp > ago(Lookback)
+    | where (FileName =~ "conhost.exe" and ProcessCommandLine has "--headless" and ProcessCommandLine has_any ("powershell", "pwsh") and ProcessCommandLine has_any (Dl))
+        or (FileName in~ ("powershell.exe", "pwsh.exe") and InitiatingProcessFileName =~ "conhost.exe" and InitiatingProcessCommandLine has "--headless" and ProcessCommandLine has_any (Dl))
+    | project HitTime = Timestamp, DeviceId, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessParentFileName;
+let FollowOn = DeviceProcessEvents
+    | where Timestamp > ago(Lookback)
+    | where (FileName =~ "attrib.exe" and ProcessCommandLine has "+h" and ProcessCommandLine has "+s")
+        or ProcessCommandLine has "ExtractToDirectory"
+    | project FollowTime = Timestamp, DeviceId, FollowOn = ProcessCommandLine;
+Hits
+| join kind=leftouter FollowOn on DeviceId
+| where isnull(FollowTime) or FollowTime between (HitTime - 1m .. HitTime + 5m)
+| summarize FollowOnActions = make_set(FollowOn, 10) by HitTime, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessParentFileName
+| extend ViaWindowsTerminal = InitiatingProcessParentFileName in~ ("WindowsTerminal.exe", "wt.exe") or InitiatingProcessFileName in~ ("WindowsTerminal.exe", "wt.exe")
+| order by HitTime desc

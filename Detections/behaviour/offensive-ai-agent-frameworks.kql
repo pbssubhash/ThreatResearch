@@ -1,0 +1,30 @@
+// Detection: Offensive AI agent frameworks (HexStrike, PentAGI, CyberStrikeAI, RedAmon, Xalgorix) running on endpoints or servers
+// MITRE ATT&CK: T1588.002, T1059, T1595, T1046
+// Required data sources: DeviceProcessEvents, DeviceFileEvents, DeviceNetworkEvents (MDE); process-creation logs for Sigma (switch product to linux for Linux hosts)
+// References:
+//   - https://www.group-ib.com/media-center/press-releases/ai-agent-financial-data-breach/
+// Priority: P3 | Type: Behavior | Sigma: Detections/behaviour/offensive-ai-agent-frameworks.yaml
+
+// Offensive AI agent frameworks on managed endpoints/servers (Group-IB "Heist on Autopilot", Dec 2026)
+let Lookback = 30d;
+let Distinctive = @"(?i)(hexstrike|pentagi|cyberstrike-?ai|redamon|xalgorix)";
+let Ambiguous = @"(?i)\b(strix|artex|cairn|oktos)\b";
+let Context = dynamic(["agent", "pentest", "mcp", "docker", "pip install", "git clone", "uvx", "npx"]);
+let RedTeamDevices = dynamic([]); // fill with sanctioned red-team / research hosts
+union isfuzzy=true
+    (DeviceProcessEvents
+     | where Timestamp > ago(Lookback)
+     | where ProcessCommandLine matches regex Distinctive or FolderPath matches regex Distinctive
+        or (ProcessCommandLine matches regex Ambiguous and ProcessCommandLine has_any (Context))
+     | project Timestamp, Source = "Process", DeviceName, AccountName, What = FileName, Detail = ProcessCommandLine, Parent = InitiatingProcessFileName),
+    (DeviceFileEvents
+     | where Timestamp > ago(Lookback) and ActionType == "FileCreated"
+     | where FolderPath matches regex Distinctive
+     | summarize Timestamp = min(Timestamp), Files = count() by DeviceName, AccountName = InitiatingProcessAccountName, Folder = tostring(split(FolderPath, FileName)[0])
+     | project Timestamp, Source = "File", DeviceName, AccountName, What = strcat(Files, " files"), Detail = Folder, Parent = ""),
+    (DeviceNetworkEvents
+     | where Timestamp > ago(Lookback)
+     | where RemoteUrl matches regex Distinctive
+     | project Timestamp, Source = "Network", DeviceName, AccountName = InitiatingProcessAccountName, What = RemoteUrl, Detail = InitiatingProcessCommandLine, Parent = InitiatingProcessFileName)
+| where DeviceName !in~ (RedTeamDevices)
+| order by Timestamp desc

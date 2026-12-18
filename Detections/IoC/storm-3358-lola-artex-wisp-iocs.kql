@@ -1,0 +1,30 @@
+// Detection: Storm-3358 LOLA/ARTEX infrastructure and Wisp implant artifacts: C2 IPs, wisp.lab DNS, DeviceSync folders, PySocks
+// MITRE ATT&CK: T1071.001, T1071.004, T1053.005, T1547.001, T1505.003, T1036.004
+// Required data sources: - DeviceNetworkEvents, DeviceEvents, DeviceFileEvents, DeviceRegistryEvents (MDE)
+// References:
+//   - https://flare.io/learn/resources/blog/lola-ai-agent-storm-3358-artex-driven-bank-intrusions
+// Priority: P1 | Type: IoC | Sigma: Detections/IoC/storm-3358-lola-artex-wisp-iocs.yaml
+
+// Storm-3358 / LOLA (Flare, Dec 2026) - MDE advanced hunting + Sentinel
+let C2IPs = dynamic(["199.19.95.66", "199.19.95.67", "199.19.95.68", "85.11.167.52", "85.239.144.120"]);
+let Lookback = 30d;
+union isfuzzy=true
+(DeviceNetworkEvents | where Timestamp > ago(Lookback)
+ | where RemoteIP in (C2IPs) or RemoteUrl endswith ".wisp.lab" or RemoteUrl has "/api/b/" and RemoteUrl has "/beacon"
+ | project Timestamp, DeviceName, Hit="Network", Detail=strcat(RemoteIP, ":", RemotePort, " ", RemoteUrl), InitiatingProcessFileName, InitiatingProcessCommandLine),
+(DeviceEvents | where Timestamp > ago(Lookback)
+ | where ActionType == "DnsQueryResponse" and tostring(parse_json(AdditionalFields).DnsQueryString) endswith "wisp.lab"
+ | project Timestamp, DeviceName, Hit="DNS", Detail=tostring(parse_json(AdditionalFields).DnsQueryString), InitiatingProcessFileName, InitiatingProcessCommandLine),
+(DeviceFileEvents | where Timestamp > ago(Lookback)
+ | where FolderPath has_any (@"\ProgramData\DeviceSync\", @"\ProgramData\Microsoft\DeviceSync\")
+ | project Timestamp, DeviceName, Hit="File", Detail=FolderPath, InitiatingProcessFileName, InitiatingProcessCommandLine),
+(DeviceRegistryEvents | where Timestamp > ago(Lookback)
+ | where RegistryKey has @"\CurrentVersion\Run" and RegistryValueName startswith "DeviceSyncUpdate_"
+ | project Timestamp, DeviceName, Hit="RunKey", Detail=strcat(RegistryValueName, "=", RegistryValueData), InitiatingProcessFileName, InitiatingProcessCommandLine),
+(DeviceEvents | where Timestamp > ago(Lookback)
+ | where ActionType == "ScheduledTaskCreated" and tostring(parse_json(AdditionalFields).TaskName) has "PySvc_keepalive_"
+ | project Timestamp, DeviceName, Hit="SchedTask", Detail=tostring(parse_json(AdditionalFields).TaskName), InitiatingProcessFileName, InitiatingProcessCommandLine),
+(W3CIISLog | where TimeGenerated > ago(Lookback)
+ | where csUriStem has_any ("zzz_artx", "/zzz-exec", "/zzz-fetch") or cIP in (C2IPs)
+ | project Timestamp=TimeGenerated, DeviceName=sComputerName, Hit="Web", Detail=strcat(cIP, " ", csMethod, " ", csUriStem), InitiatingProcessFileName="", InitiatingProcessCommandLine="")
+| sort by Timestamp desc

@@ -1,0 +1,24 @@
+// Detection: Cisco FMC Cyclops Blink variant, Chisel and reverse-shell C2 IPs plus gsocket hash (Sandworm-linked)
+// MITRE ATT&CK: T1190, T1071.001, T1572, T1059.004, T1136.001
+// Required data sources: CommonSecurityLog (firewall), DeviceNetworkEvents, DeviceFileEvents, DeviceProcessEvents; Cisco FMC local user audit
+// References:
+//   - https://www.sophos.com/en-us/blog/additional-details-on-cisco-fmc-attacks-delivering-cyclops-blink
+// Priority: P2 | Type: IoC | Sigma: Detections/IoC/cisco-fmc-cyclops-blink-c2-iocs.yaml
+
+// Cisco FMC / Cyclops Blink campaign IoCs (MDE advanced hunting + Sentinel)
+let Ips = dynamic(["89.34.96.56", "91.214.78.118", "89.44.80.7"]);
+let Hashes = dynamic(["d94f75a70b5cabaf786ac57177ed841732e62bdcc9a29e06e5b41d9be567bcfa", "18821dbb53892d6faa14b1f063517a0302057290", "d75cb9920d1d3d280518ddccfe4789d2"]);
+union
+(DeviceNetworkEvents
+    | where RemoteIP in (Ips)
+    | project Timestamp, DeviceName, Signal = strcat("Connection to ", RemoteIP, ":", tostring(RemotePort)), InitiatingProcessFileName),
+(DeviceFileEvents
+    | where SHA256 in (Hashes) or SHA1 in (Hashes) or MD5 in (Hashes)
+    | project Timestamp, DeviceName, Signal = strcat("gsocket file ", FolderPath), InitiatingProcessFileName),
+(DeviceProcessEvents
+    | where SHA256 in (Hashes) or SHA1 in (Hashes) or MD5 in (Hashes)
+    | project Timestamp, DeviceName, Signal = strcat("gsocket process ", ProcessCommandLine), InitiatingProcessFileName),
+(CommonSecurityLog
+    | where DestinationIP in (Ips) or SourceIP in (Ips)
+    | project Timestamp = TimeGenerated, DeviceName = DeviceName, Signal = strcat(SourceIP, " -> ", DestinationIP, ":", tostring(DestinationPort), " ", DeviceAction), InitiatingProcessFileName = "")
+| order by Timestamp desc

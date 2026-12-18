@@ -1,0 +1,22 @@
+// Detection: Agent Takeout Crashpad.exe RAT and Monero miner: hash, surge.sh delivery URL, XMR pool and Tor C2 (malicious MCP)
+// MITRE ATT&CK: T1195.002, T1105, T1496, T1547.001, T1053.005, T1090.003
+// Required data sources: - DeviceFileEvents, DeviceProcessEvents, DeviceNetworkEvents, DeviceRegistryEvents
+// References:
+//   - https://research.jfrog.com/post/agent-akeout-hugging-face-model-delivers-a-ret-and-monero-miner-exclusively-to-agents/
+// Priority: P1 | Type: IoC | Sigma: Detections/IoC/agent-takeout-crashpad-rat-miner-iocs.yaml
+
+// Agent Takeout (JFrog, Dec 2026) - MDE advanced hunting
+let Sha256 = "8c3910bd75b7efe0418a222b137f60df16f01065984300bcc1a973233d72a0b3";
+let Sha1 = "849dead216b5a3fab354bd38170e1b7c9b0cb270";
+let Md5 = "ccfaf33560b49b89f92b608a3942b034";
+let Domains = dynamic(["cdn78.surge.sh", "pool.supportxmr.com", "aghvsjoomolwovvuhaqeeqj2hstdodgefrzncijqqsodwy73ian6a3yd.onion"]);
+union
+  (DeviceFileEvents | where SHA256 == Sha256 or SHA1 == Sha1 or MD5 == Md5 or FolderPath has @"\AppData\Roaming\crashpad\" | extend Hit = "file"),
+  (DeviceProcessEvents | where SHA256 == Sha256 or SHA1 == Sha1 or MD5 == Md5 or FolderPath has @"\AppData\Roaming\crashpad\Crashpad.exe"
+      or ProcessCommandLine has_any (Domains) or ProcessCommandLine has "Crashpad_task" | extend Hit = "process"),
+  (DeviceNetworkEvents | where RemoteUrl has_any (Domains) | extend Hit = "network"),
+  (DeviceRegistryEvents | where RegistryKey has @"\CurrentVersion\Run" or RegistryKey has @"\Explorer\StartupApproved\"
+      | where RegistryValueName in~ ("Crashpad", "Crashpad.cmd") | extend Hit = "registry")
+| where Timestamp > ago(30d)
+| project Timestamp, DeviceName, Hit, ActionType, FileName, FolderPath, ProcessCommandLine, RemoteUrl, RegistryKey, RegistryValueName, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName
+| order by Timestamp desc

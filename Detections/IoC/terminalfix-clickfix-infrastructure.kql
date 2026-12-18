@@ -1,0 +1,26 @@
+// Detection: TerminalFix ClickFix intrusion infrastructure, loader hash and backup-vendor staging paths
+// MITRE ATT&CK: T1204.004, T1574.002, T1567, T1071.001, T1053.005
+// Required data sources: DeviceNetworkEvents, DeviceProcessEvents, DeviceFileEvents; optional PSReadLine history collection via live response
+// References:
+//   - https://www.huntress.com/blog/terminalfix-lure-hands-on-keyboard-intrusion
+// Priority: P1 | Type: IoC | Sigma: Detections/IoC/terminalfix-clickfix-infrastructure.yaml
+
+// TerminalFix IoCs (MDE advanced hunting)
+let Domains = dynamic(["cloudredirect.online", "forest-pet.com", "externalfavicons.online", "qurl.sh"]);
+let Ips = dynamic(["45.86.231.4"]);
+let LoaderHash = "2e9bc1f375a9ef303c034cb02b3c0365c8099c363c5369c1e5604afa3f74735e";
+let Staging = dynamic([@"\ProgramData\ArcserveUDP\", @"\ProgramData\VeritasAltaRecoveryVault\", @"\ProgramData\CommvaultCompleteBackup\", @"\ProgramData\AzureRecoveryServices\", @"\Users\Public\python\"]);
+union
+(DeviceNetworkEvents
+    | where RemoteIP in (Ips) or RemoteUrl has_any (Domains)
+    | project Timestamp, DeviceName, Signal = strcat("Net: ", RemoteUrl, " ", RemoteIP), InitiatingProcessFileName, InitiatingProcessCommandLine),
+(DeviceProcessEvents
+    | where (SHA256 == LoaderHash and (FolderPath has_any (Staging) or FolderPath matches regex @"(?i)\\Users\\[^\\]+\\\d{3}\\"))
+        or ProcessCommandLine has_any (Domains)
+        or ProcessCommandLine has_any ("get_verify?i=", "debug_info?i=", "&runned=", "I am not a robot - Cloudflare ID")
+        or (FileName =~ "pythonw.exe" and ProcessCommandLine has "client.py" and ProcessCommandLine has "--uuid")
+    | project Timestamp, DeviceName, Signal = strcat("Proc: ", FolderPath), InitiatingProcessFileName, InitiatingProcessCommandLine = ProcessCommandLine),
+(DeviceFileEvents
+    | where FolderPath has_any (Staging) and ActionType == "FileCreated"
+    | project Timestamp, DeviceName, Signal = strcat("File: ", FolderPath), InitiatingProcessFileName, InitiatingProcessCommandLine)
+| order by Timestamp desc

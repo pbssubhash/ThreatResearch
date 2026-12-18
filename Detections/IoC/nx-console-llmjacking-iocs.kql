@@ -1,0 +1,31 @@
+// Detection: Nx Console token-theft to LLMjacking indicators (LAPSUS$-signed, Invictus IR)
+// MITRE ATT&CK: T1195.001, T1176.002, T1550.001, T1078.004, T1496.004
+// Required data sources: AWSCloudTrail, SigninLogs, AADNonInteractiveUserSignInLogs, DeviceNetworkEvents, DeviceFileEvents (MDE on developer macOS/Windows hosts)
+// References:
+//   - https://www.invictus-ir.com/blog/nine-lives-of-a-stolen-token
+// Priority: P2 | Type: IoC | Sigma: Detections/IoC/nx-console-llmjacking-iocs.yaml
+
+// Nx Console token theft -> LLMjacking IoCs (Invictus IR, Dec 2026)
+let ActorIPs = dynamic(["146.70.184.68", "69.10.60.39", "47.90.213.10", "47.251.70.7", "91.200.212.202", "47.90.211.61", "47.77.228.173", "47.251.93.244", "47.251.254.86", "47.251.141.107", "85.255.177.4", "47.77.182.232", "47.77.202.180", "43.110.37.34", "47.89.255.86", "47.254.41.25", "91.200.214.139", "47.251.32.200", "43.110.33.231", "47.251.253.248", "198.11.182.125", "47.251.80.131", "85.255.179.144", "178.94.167.73", "72.240.235.96", "49.0.204.172", "166.108.233.191", "94.74.82.151", "111.119.201.8", "110.238.107.149", "190.92.210.191", "188.239.44.54", "124.243.184.75", "119.8.183.63", "188.239.61.47", "159.138.104.183", "124.243.179.139", "124.243.146.118", "190.92.221.32", "159.138.88.49", "119.8.184.231", "111.119.239.189", "111.119.232.143", "73.138.32.130", "190.92.218.19", "2604:a00:50:6e:216:3eff:fe32:df92"]);
+let BadHashes = dynamic(["1a4afce34918bdc74ae3f31edaffffaa0ee074d83618f53edfd88137927340b8", "b0cefb66b953e5184b6adb3035e9e267335ac5eabfe1848e07834777b9397b74"]);
+let Lookback = 180d;
+union isfuzzy=true
+    (AWSCloudTrail
+     | where TimeGenerated > ago(Lookback) and SourceIpAddress in (ActorIPs)
+     | project TimeGenerated, Source="AWSCloudTrail", IP=SourceIpAddress, Identity=UserIdentityArn, Action=strcat(EventSource, ":", EventName), Detail=UserAgent),
+    (SigninLogs
+     | where TimeGenerated > ago(Lookback) and IPAddress in (ActorIPs)
+     | project TimeGenerated, Source="SigninLogs", IP=IPAddress, Identity=UserPrincipalName, Action=AppDisplayName, Detail=tostring(ResultType)),
+    (AADNonInteractiveUserSignInLogs
+     | where TimeGenerated > ago(Lookback) and IPAddress in (ActorIPs)
+     | project TimeGenerated, Source="AADNonInteractive", IP=IPAddress, Identity=UserPrincipalName, Action=AppDisplayName, Detail=tostring(ResultType)),
+    (DeviceNetworkEvents
+     | where Timestamp > ago(30d) and RemoteIP in (ActorIPs)
+     | project TimeGenerated=Timestamp, Source="DeviceNetworkEvents", IP=RemoteIP, Identity=DeviceName, Action=InitiatingProcessFileName, Detail=RemoteUrl),
+    (DeviceFileEvents
+     | where Timestamp > ago(30d)
+     | where SHA256 in (BadHashes)
+        or (FolderPath has @".local/share/kitty" and FileName =~ "cat.py")
+        or FileName =~ "com.user.kitty-monitor.plist"
+     | project TimeGenerated=Timestamp, Source="DeviceFileEvents", IP="", Identity=DeviceName, Action=strcat(ActionType, " ", FileName), Detail=FolderPath)
+| order by TimeGenerated asc

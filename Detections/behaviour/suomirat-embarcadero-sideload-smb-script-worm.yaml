@@ -1,0 +1,32 @@
+title: "Signed Embarcadero Binary Sideloading or Spawning Shells From User Paths"
+id: 6ae26811-009a-4d4e-bf84-ef577ad89727
+status: experimental
+description: "Detects signed Embarcadero executables running from user-writable folders and spawning command interpreters or browsers, matching SUOMIRAT DLL sideloading behavior. Priority: P1."
+references:
+  - https://thehackernews.com/2026/12/new-rust-based-suomirat-backdoor-with.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-19'
+tags:
+  - attack.defense_evasion
+  - attack.lateral_movement
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_parent:
+    ParentImage|contains:
+      - '\\Users\\'
+      - '\\ProgramData\\'
+      - '\\Temp\\'
+    ParentCommandLine|contains: 'Embarcadero'
+  selection_child:
+    Image|endswith:
+      - '\\cmd.exe'
+      - '\\powershell.exe'
+      - '\\pwsh.exe'
+      - '\\chrome.exe'
+      - '\\msedge.exe'
+  condition: selection_parent and selection_child
+falsepositives:
+  - "Developers running portable Embarcadero tools from user directories"
+level: high

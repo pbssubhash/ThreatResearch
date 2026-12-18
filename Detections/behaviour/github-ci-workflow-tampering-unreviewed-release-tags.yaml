@@ -1,0 +1,28 @@
+title: "GitHub CI Workflow Tampering and Rapid GitHub App Unsuspend Attempts"
+id: ef6ea9c0-1df3-49b9-ae78-b6afd353cff0
+status: experimental
+description: "Detects GitHub audit log sequences associated with stolen developer tokens abusing CI workflows to exfiltrate secrets, pushing unreviewed release tags, or attempting to unsuspend GitHub Apps. Priority: P2."
+references:
+  - https://thehackernews.com/2026/12/1password-hack-began-with-fake-job.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-19'
+tags:
+  - attack.initial_access
+  - attack.credential_access
+  - attack.persistence
+logsource:
+  product: github
+  service: audit
+detection:
+  selection_app:
+    action:
+      - 'integration_installation.unsuspend'
+      - 'workflows.create_workflow_run'
+      - 'git.push'
+      - 'release.create'
+  selection_suspicious_ua:
+    user_agent|contains: OpenCode
+  condition: selection_app or selection_suspicious_ua
+falsepositives:
+  - "Legitimate developer release activity and authorized GitHub App management (correlate with bulk repo clones and unprotected branch workflow edits)"
+level: medium

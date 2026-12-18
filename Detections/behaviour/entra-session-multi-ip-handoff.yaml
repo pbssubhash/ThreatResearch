@@ -1,0 +1,40 @@
+title: "Successful Entra ID Sign-in (base rule for session handoff correlation)"
+id: ad12bc6f-cbc0-45f8-950c-692c11302aba
+name: entra_successful_signin_hostile_harbor_base
+status: experimental
+description: "Successful Entra ID sign-ins, used as the base for an AitM session handoff correlation."
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+logsource:
+  product: azure
+  service: signinlogs
+detection:
+  selection:
+    ResultType: 0
+  condition: selection
+level: informational
+---
+title: "Entra ID Session Used From Multiple IP Addresses Within 10 Minutes"
+id: 32c0efd2-6a59-4ccb-98a8-58380add6737
+status: experimental
+description: "Detects an Entra ID sign-in session (SessionId) used from two or more IP addresses within 10 minutes, consistent with AitM kits such as Hostile Harbor handing a stolen session from the relay proxy to attacker infrastructure (Huntress, December 2026). Priority: P2."
+references:
+  - https://www.bleepingcomputer.com/news/security/hostile-harbor-phishing-kit-hijacks-microsoft-365-accounts-in-seconds/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.defense_evasion
+  - attack.t1550.004
+correlation:
+  type: 'value_count'
+  rules:
+    - 'entra_successful_signin_hostile_harbor_base'
+  group-by:
+    - 'SessionId'
+  timespan: '10m'
+  condition:
+    gte: 2
+    field: 'IPAddress'
+falsepositives:
+  - "Mobile users roaming between Wi-Fi and cellular; split-tunnel VPN; exclude known corporate egress ranges"
+level: medium

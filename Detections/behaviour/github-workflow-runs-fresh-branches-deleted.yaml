@@ -1,0 +1,23 @@
+title: "GitHub Workflow Run Deleted"
+id: c8fef214-b73d-4d40-9b5e-54cdc8f5de02
+status: experimental
+description: "Detects deletion of GitHub Actions workflow runs, which attackers used to hide secret-dumping workflow executions in the Redis repository compromise (December 2026). Correlate with bursts of workflow runs by the same actor across multiple repositories. Priority: P2."
+references:
+  - https://thehackernews.com/2026/12/two-redis-engineers-github-accounts.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.defense_evasion
+  - attack.credential_access
+  - attack.t1070
+  - attack.t1552.001
+logsource:
+  product: github
+  service: audit
+detection:
+  selection:
+    action: 'workflows.delete_workflow_run'
+  condition: selection
+falsepositives:
+  - "Maintainers cleaning up old or failed runs"
+level: medium

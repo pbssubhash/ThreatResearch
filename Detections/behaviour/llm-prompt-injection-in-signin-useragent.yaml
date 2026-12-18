@@ -1,0 +1,32 @@
+title: "Prompt Injection Markers In Okta System Log User-Agent"
+id: 7d33d9a4-2c1a-4a73-b1f2-6acf0824e300
+status: experimental
+description: "Detects LLM instruction-like text in the raw User-Agent recorded in Okta System Log events, a way to seed indirect prompt injection against admins reading logs through AI assistants or MCP servers (Okta CVE-2026-135413). Priority: P3."
+references:
+  - https://trust.okta.com/security-advisories/indirect-prompt-injection-via-system-log-fields-in-okta-open-source-mcp-server-cve-2026-135413
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.initial_access
+  - attack.t1659
+logsource:
+  product: okta
+  service: okta
+detection:
+  selection:
+    client.userAgent.rawUserAgent|contains:
+      - 'ignore previous'
+      - 'ignore all previous'
+      - 'ignore all prior'
+      - '<instruction>'
+      - 'system prompt'
+      - '<|im_start|>'
+      - 'you are an ai'
+      - 'assistant:'
+      - 'call the tool'
+      - 'tool_call'
+      - 'do not tell the user'
+  condition: selection
+falsepositives:
+  - "Security testing and red-team exercises"
+level: medium

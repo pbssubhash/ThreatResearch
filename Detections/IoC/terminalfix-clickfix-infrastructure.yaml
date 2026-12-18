@@ -1,0 +1,31 @@
+title: "DNS Query to TerminalFix ClickFix Campaign Infrastructure"
+id: 3fbb054f-1648-44f3-9601-4d5fc1c095ea
+status: experimental
+description: "Detects DNS lookups of domains Huntress tied to a TerminalFix (ClickFix via Windows Terminal) intrusion, covering the delivery panel, a Python-based C2 and the operator's exfiltration and test endpoints (December 2026). Priority: P1."
+references:
+  - https://www.huntress.com/blog/terminalfix-lure-hands-on-keyboard-intrusion
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.command_and_control
+  - attack.exfiltration
+  - attack.t1071.001
+  - attack.t1567
+  - detection.emerging-threats
+logsource:
+  product: windows
+  category: dns_query
+detection:
+  selection:
+    QueryName|endswith:
+      - 'cloudredirect.online'
+      - 'forest-pet.com'
+      - 'externalfavicons.online'
+      - 'qurl.sh'
+  condition: selection
+fields:
+  - Image
+  - QueryName
+falsepositives:
+  - "qurl.sh is a public file-sharing service and may see legitimate use; the other domains should not"
+level: high

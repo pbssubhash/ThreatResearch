@@ -1,0 +1,23 @@
+// Detection: IAM user access key calling Amazon Bedrock with bursts of AccessDenied (leaked CI key LLMjacking)
+// MITRE ATT&CK: T1078.004, T1496, T1552.001, T1580
+// Required data sources: - AWS CloudTrail management events (AWSCloudTrail table)
+// References:
+//   - https://thehackernews.com/2026/12/hackers-breach-julia-programming.html
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/iam-bedrock-accessdenied-burst-llmjacking.yaml
+
+// Bedrock calls by IAM user keys: first-time use or denied bursts (Sentinel AWSCloudTrail)
+let BedrockOps = dynamic(["InvokeModel","InvokeModelWithResponseStream","Converse","ConverseStream","ListFoundationModels","GetFoundationModelAvailability","PutUseCaseForModelAccess"]);
+let Prior = AWSCloudTrail
+    | where TimeGenerated between (ago(30d) .. ago(1d))
+    | where EventSource == "bedrock.amazonaws.com"
+    | distinct UserIdentityAccessKeyId;
+AWSCloudTrail
+| where TimeGenerated > ago(1d)
+| where EventSource == "bedrock.amazonaws.com" and EventName in (BedrockOps)
+| where UserIdentityType == "IAMUser"
+| summarize Calls = count(), Denied = countif(ErrorCode has_any ("AccessDenied","UnauthorizedOperation")),
+            Ips = dcount(SourceIpAddress), IpList = make_set(SourceIpAddress, 20), Ops = make_set(EventName)
+    by UserIdentityAccessKeyId, UserIdentityUserName, RecipientAccountId, bin(TimeGenerated, 1h)
+| extend FirstBedrockUse = UserIdentityAccessKeyId !in (Prior), DeniedRatio = round(todouble(Denied) / Calls, 2)
+| where FirstBedrockUse or (Calls >= 20 and DeniedRatio >= 0.5)
+| order by Calls desc

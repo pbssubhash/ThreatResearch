@@ -1,0 +1,27 @@
+title: "Popup Maker Supply Chain Loader Domain Access"
+id: 9f7d8729-2f03-4ee6-85dd-b5889d0f9d88
+status: experimental
+description: "Detects proxy requests to wpopupmakerr.com, the look-alike domain that served the second-stage loader in the December 2026 Popup Maker notice-feed compromise. A hit usually means a WordPress administrator opened an affected wp-admin page. Priority: P3."
+references:
+  - https://www.wordfence.com/blog/2026/12/popup-maker-supply-chain-compromise/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-15'
+tags:
+  - attack.initial_access
+  - attack.t1195.002
+  - attack.t1189
+logsource:
+  category: proxy
+detection:
+  selection:
+    cs-host:
+      - 'wpopupmakerr.com'
+      - 'www.wpopupmakerr.com'
+  condition: 'selection'
+fields:
+  - c-ip
+  - cs-uri
+  - c-useragent
+falsepositives:
+  - "Researchers analysing the campaign"
+level: high

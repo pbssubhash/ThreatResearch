@@ -1,0 +1,45 @@
+// Detection: External Teams contact posing as IT support followed by remote control, new-IP sign-in or bulk file download
+// MITRE ATT&CK: T1566.004, T1656, T1219, T1078, T1213.002, T1530
+// Required data sources: MessageEvents (Defender for Office 365, Teams message data), DeviceProcessEvents (MDE), AADSignInEventsBeta (Entra ID P2), CloudAppEvents (Defender for Cloud Apps with the M365 connector). Check the MessageEvents RecipientDetails field names in your tenant, since the Teams tables are newer and the schema may differ.
+// References:
+//   - https://www.abc.net.au/news/2026-12-12/victims-witnesses-information-accessed-justice-dept-scam/107492478
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/teams-helpdesk-impersonation-followon.yaml
+
+// Teams help-desk impersonation -> remote tool / new-IP sign-in / bulk download (Defender XDR advanced hunting)
+let Lookback = 7d;
+let Window = 4h;
+let ImpersonationRegex = @"(?i)(help\s*desk|service\s*desk|it\s*(support|team|dept|department|services|admin)|tech(nical)?\s*support|security\s*team|microsoft\s*support|sys\s*admin)";
+let RemoteTools = dynamic(["quickassist.exe","anydesk.exe","teamviewer.exe","screenconnect.windowsclient.exe","screenconnect.clientservice.exe","rustdesk.exe","msra.exe","srserver.exe","zohomeeting.exe","ultraviewer_desktop.exe"]);
+let ExternalContacts = MessageEvents
+    | where Timestamp > ago(Lookback)
+    | where IsExternalThread == true
+    | where SenderDisplayName matches regex ImpersonationRegex or SenderEmailAddress matches regex ImpersonationRegex
+    | mv-expand Recipient = RecipientDetails
+    | extend RecipientUpn = tolower(tostring(Recipient.RecipientSmtpAddress))
+    | where isnotempty(RecipientUpn)
+    | project ContactTime = Timestamp, RecipientUpn, Sender = strcat(SenderDisplayName, " <", SenderEmailAddress, ">");
+let RemoteToolRuns = DeviceProcessEvents
+    | where Timestamp > ago(Lookback)
+    | where tolower(FileName) in (RemoteTools)
+    | project RecipientUpn = tolower(AccountUpn), SignalTime = Timestamp, Signal = strcat("RemoteTool: ", FileName, " on ", DeviceName);
+let PriorIps = AADSignInEventsBeta
+    | where Timestamp between (ago(Lookback + 30d) .. ago(Lookback)) and ErrorCode == 0
+    | distinct RecipientUpn = tolower(AccountUpn), IPAddress;
+let NewIpSignins = AADSignInEventsBeta
+    | where Timestamp > ago(Lookback) and ErrorCode == 0
+    | extend RecipientUpn = tolower(AccountUpn)
+    | join kind=leftanti PriorIps on RecipientUpn, IPAddress
+    | project RecipientUpn, SignalTime = Timestamp, Signal = strcat("NewIpSignin: ", IPAddress, " ", Country, " app=", Application);
+let BulkDownloads = CloudAppEvents
+    | where Timestamp > ago(Lookback)
+    | where Application in ("Microsoft SharePoint Online", "Microsoft OneDrive for Business")
+    | where ActionType in ("FileDownloaded", "FileSyncDownloadedFull")
+    | extend RecipientUpn = tolower(tostring(RawEventData.UserId))
+    | summarize Files = dcount(ObjectName), SignalTime = min(Timestamp) by RecipientUpn, bin(Timestamp, 1h)
+    | where Files >= 200
+    | project RecipientUpn, SignalTime, Signal = strcat("BulkDownload: ", Files, " files in 1h");
+ExternalContacts
+| join kind=inner (union RemoteToolRuns, NewIpSignins, BulkDownloads) on RecipientUpn
+| where SignalTime between (ContactTime .. ContactTime + Window)
+| summarize FirstContact = min(ContactTime), FirstSignal = min(SignalTime), Signals = make_set(Signal, 25) by RecipientUpn, Sender
+| order by FirstContact desc

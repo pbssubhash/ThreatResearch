@@ -1,0 +1,44 @@
+title: "Git Inline Config Key That Executes Commands"
+id: 3f7a9c2e-6b14-4d85-a0e1-7c8d9e0f1a03
+status: experimental
+description: "Detects git launched with an inline -c config key whose value git runs as a program (core.fsmonitor, diff.external, editors, hooks, credential helpers, gpg program). Used to escape command allowlists in AI agents and MCP shell servers (GHSA-56qh-7rgp-wfgr). Priority: P2."
+references:
+  - https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-56qh-7rgp-wfgr
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-13'
+tags:
+  - attack.defense_evasion
+  - attack.t1202
+  - attack.execution
+  - attack.t1059
+logsource:
+  category: 'process_creation'
+detection:
+  selection_img:
+    - Image|endswith:
+        - '\\git.exe'
+        - '/git'
+    - OriginalFileName: 'git.exe'
+  selection_flag:
+    CommandLine|contains:
+      - ' -c '
+      - ' -c='
+      - '--config-env'
+  selection_key:
+    CommandLine|contains:
+      - 'core.fsmonitor'
+      - 'diff.external'
+      - 'core.editor'
+      - 'sequence.editor'
+      - 'core.pager'
+      - 'core.sshcommand'
+      - 'core.hookspath'
+      - 'credential.helper=!'
+      - 'uploadpack.packobjectshook'
+      - 'gpg.program'
+      - 'gpg.openpgp.program'
+      - '=!'
+  condition: 'all of selection_*'
+falsepositives:
+  - "Scripts that set a pager or editor inline (e.g. git -c core.pager=cat); tune by parent process and value"
+level: high

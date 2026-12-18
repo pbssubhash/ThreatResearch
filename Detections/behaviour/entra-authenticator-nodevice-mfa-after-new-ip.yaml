@@ -1,0 +1,33 @@
+title: "Entra ID Authenticator Registered With Name NO_DEVICE (Hostile Harbor AitM)"
+id: d803d2f4-d431-41e6-b8e1-1ec0e05a5f8e
+status: experimental
+description: "Detects registration of security info (authenticator app / TOTP) in Entra ID where the registered method is named NO_DEVICE, as used by the Hostile Harbor AitM phishing kit to persist in compromised Microsoft 365 accounts (Huntress, December 2026). Priority: P1."
+references:
+  - https://www.bleepingcomputer.com/news/security/hostile-harbor-phishing-kit-hijacks-microsoft-365-accounts-in-seconds/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.persistence
+  - attack.credential_access
+  - attack.t1556.006
+  - attack.t1098.005
+logsource:
+  product: azure
+  service: auditlogs
+detection:
+  selection_op:
+    properties.message:
+      - 'User registered security info'
+      - 'User changed default security info'
+      - 'User registered all required security info'
+      - 'Update user'
+  selection_name:
+    - properties.targetResources|contains: 'NO_DEVICE'
+    - properties.additionalDetails|contains: 'NO_DEVICE'
+  condition: selection_op and selection_name
+fields:
+  - properties.initiatedBy
+  - properties.targetResources
+falsepositives:
+  - "Unlikely; NO_DEVICE is not a default authenticator display name"
+level: high

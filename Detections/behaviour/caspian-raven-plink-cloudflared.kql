@@ -1,0 +1,23 @@
+// Detection: Word launches Plink reverse tunnel, then cloudflared installed as a service
+// MITRE ATT&CK: T1566.001, T1059.003, T1137.001, T1090.002, T1572, T1543.003, T1046
+// Required data sources: DeviceProcessEvents, DeviceRegistryEvents/DeviceEvents (service creation), DeviceNetworkEvents
+// References:
+//   - https://research.checkpoint.com/2026/caspian-raven-targets-energy-and-defense-across-the-caucasus/
+//   - https://thehackernews.com/2026/12/russia-linked-caspian-raven-hackers.html
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/caspian-raven-plink-cloudflared.yaml
+
+DeviceProcessEvents
+| where FileName =~ "plink.exe"
+| where InitiatingProcessParentFileName in~ ("winword.exe","excel.exe","outlook.exe")
+   or (InitiatingProcessFileName =~ "cmd.exe" and InitiatingProcessCommandLine has "winword")
+   or ProcessCommandLine has " -R "
+| where FolderPath has @"\ProgramData\" or ProcessCommandLine has_any ("-R","-ssh","-P 443","-batch","-hostkey")
+| project Timestamp, DeviceName, AccountName, FileName, FolderPath, ProcessCommandLine,
+          InitiatingProcessFileName, InitiatingProcessParentFileName, InitiatingProcessCommandLine
+| union (
+    DeviceProcessEvents
+    | where FileName =~ "cloudflared.exe" and ProcessCommandLine has "service install"
+    | project Timestamp, DeviceName, AccountName, FileName, FolderPath, ProcessCommandLine,
+              InitiatingProcessFileName, InitiatingProcessParentFileName, InitiatingProcessCommandLine
+)
+| sort by Timestamp desc

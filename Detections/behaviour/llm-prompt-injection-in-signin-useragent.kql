@@ -1,0 +1,16 @@
+// Detection: LLM prompt-injection text in sign-in User-Agent fields (Okta System Log, Entra sign-ins) aimed at AI SOC tooling
+// MITRE ATT&CK: T1659, T1078, T1098
+// Required data sources: - Okta System Log (Okta_CL or OktaV2_CL; adjust column names)
+// References:
+//   - https://trust.okta.com/security-advisories/indirect-prompt-injection-via-system-log-fields-in-okta-open-source-mcp-server-cve-2026-135413
+// Priority: P3 | Type: Behavior | Sigma: Detections/behaviour/llm-prompt-injection-in-signin-useragent.yaml
+
+// Prompt-injection text planted in User-Agent fields (Sentinel: Okta + Entra ID)
+let Markers = dynamic(["ignore previous","ignore all previous","ignore all prior","<instruction>","</instruction>","system prompt","<|im_start|>","you are an ai","assistant:","call the tool","tool_call","do not tell the user","as the administrator"]);
+union isfuzzy=true
+  (Okta_CL | where TimeGenerated > ago(7d) | extend UA = tostring(client_userAgent_rawUserAgent_s), User = tostring(actor_alternateId_s), Ip = tostring(client_ipAddress_s), Src = "Okta"),
+  (SigninLogs | where TimeGenerated > ago(7d) | extend UA = UserAgent, User = UserPrincipalName, Ip = IPAddress, Src = "EntraInteractive"),
+  (AADNonInteractiveUserSignInLogs | where TimeGenerated > ago(7d) | extend UA = UserAgent, User = UserPrincipalName, Ip = IPAddress, Src = "EntraNonInteractive")
+| where UA has_any (Markers) or strlen(UA) > 512 or UA contains "\n"
+| summarize Events = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated), Users = make_set(User, 10), Ips = make_set(Ip, 10) by Src, UA = substring(UA, 0, 300)
+| order by Events desc

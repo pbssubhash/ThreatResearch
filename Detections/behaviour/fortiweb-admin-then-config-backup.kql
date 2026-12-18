@@ -1,0 +1,27 @@
+// Detection: FortiWeb new administrator account followed by configuration backup download (CVE-2026-142383 post-exploitation)
+// MITRE ATT&CK: T1136.001, T1078.003, T1602.002, T1110
+// Required data sources: - FortiWeb event logs (system/admin events) in CommonSecurityLog
+// References:
+//   - https://thehackernews.com/2026/12/hackers-exploit-critical-fortiweb-flaw.html
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/fortiweb-admin-then-config-backup.yaml
+
+// FortiWeb admin created -> used -> config backup within 24h (Sentinel). Tune Message strings to your FortiWeb version.
+let Lookback = 7d;
+let FW = CommonSecurityLog
+ | where TimeGenerated > ago(Lookback)
+ | where DeviceVendor == "Fortinet" and DeviceProduct has "FortiWeb";
+let Created = FW
+ | where Message has "admin" and Message has_any ("add", "added", "create", "created")
+ | extend NewAdmin = coalesce(DestinationUserName, extract(@"(?i)(?:user|admin)[\s:=]+([A-Za-z0-9_\.-]+)", 1, Message))
+ | where isnotempty(NewAdmin)
+ | project CreatedTime = TimeGenerated, DeviceName = Computer, NewAdmin, CreatorIP = SourceIP, CreatedBy = SourceUserName;
+let Used = FW
+ | where Message has_any ("login", "logged in", "backup", "download", "config")
+ | project UseTime = TimeGenerated, DeviceName = Computer, User = SourceUserName, UseIP = SourceIP, Message;
+Created
+| join kind=inner Used on DeviceName, $left.NewAdmin == $right.User
+| where UseTime between (CreatedTime .. CreatedTime + 24h)
+| summarize FirstUse = min(UseTime), Actions = make_set(Message, 20), UseIPs = make_set(UseIP),
+            ConfigBackup = countif(Message has_any ("backup", "download")) by DeviceName, NewAdmin, CreatedTime, CreatorIP, CreatedBy
+| extend ExternalSource = not(ipv4_is_private(CreatorIP))
+| sort by ConfigBackup desc, ExternalSource desc

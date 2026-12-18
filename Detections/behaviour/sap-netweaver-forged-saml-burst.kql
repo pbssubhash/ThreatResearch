@@ -1,0 +1,24 @@
+// Detection: SAP NetWeaver forged SAML burst: SP metadata fetch then repeated POSTs to /sap/saml2/sp/acs/
+// MITRE ATT&CK: T1190, T1606.002, T1078.003
+// Required data sources: - Reverse proxy / WAF / SAP Web Dispatcher or ICM HTTP logs (CommonSecurityLog or equivalent; adjust table/columns)
+// References:
+//   - https://thehackernews.com/2026/12/hackers-exploit-cvss-100-sap-netweaver.html
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/sap-netweaver-forged-saml-burst.yaml
+
+// Metadata fetch + ACS POST burst per source IP (Sentinel, WAF / reverse proxy in CommonSecurityLog)
+let Window = 30m;
+let Web = CommonSecurityLog
+    | where TimeGenerated > ago(7d)
+    | where RequestURL has "/sap/saml2/sp/" or RequestURL has "/sap/bc/ui2/flp"
+    | extend Path = tolower(tostring(parse_url(RequestURL).Path)), Method = toupper(RequestMethod);
+let Meta = Web | where Path startswith "/sap/saml2/sp/metadata" | project MetaTime = TimeGenerated, SourceIP;
+let Acs = Web | where Method == "POST" and Path startswith "/sap/saml2/sp/acs"
+    | summarize AcsPosts = count(), FirstAcs = min(TimeGenerated), LastAcs = max(TimeGenerated), UAs = make_set(RequestClientApplication, 5) by SourceIP, bin(TimeGenerated, Window);
+let Flp = Web | where Path startswith "/sap/bc/ui2/flp" | summarize FlpHits = count() by SourceIP;
+Acs
+| where AcsPosts >= 3
+| join kind=inner Meta on SourceIP
+| where MetaTime between ((FirstAcs - Window) .. FirstAcs)
+| join kind=leftouter Flp on SourceIP
+| project SourceIP, MetaTime, FirstAcs, LastAcs, AcsPosts, FlpHits, UAs
+| order by AcsPosts desc

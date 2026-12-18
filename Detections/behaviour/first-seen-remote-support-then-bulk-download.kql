@@ -1,0 +1,33 @@
+// Detection: First-seen remote support tool on a workstation followed by document archiving or bulk SharePoint download
+// MITRE ATT&CK: T1566.004, T1219, T1560.001, T1530
+// Required data sources: - DeviceProcessEvents, DeviceFileEvents
+// References:
+//   - https://www.abc.net.au/news/2026-12-16/nsw-ai-threat-legal-aid-nsw-police-cyber-attack/107505080
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/first-seen-remote-support-then-bulk-download.yaml
+
+// First-seen remote support tool, then archiving or bulk cloud downloads within 2h (MDE + Defender for Cloud Apps)
+let Tools = dynamic(["quickassist.exe","anydesk.exe","teamviewer.exe","teamviewer_service.exe","screenconnect.clientservice.exe","screenconnect.windowsclient.exe","rustdesk.exe","srmanager.exe","za_connect.exe","logmein.exe","ateraagent.exe"]);
+let Known = DeviceProcessEvents
+    | where Timestamp between (ago(30d) .. ago(1d))
+    | where FileName in~ (Tools)
+    | distinct DeviceId, Tool = tolower(FileName);
+let NewRat = DeviceProcessEvents
+    | where Timestamp > ago(1d)
+    | where FileName in~ (Tools)
+    | extend Tool = tolower(FileName)
+    | join kind=leftanti Known on DeviceId, Tool
+    | summarize RatTime = min(Timestamp) by DeviceId, DeviceName, Tool, AccountName, AccountUpn = tolower(InitiatingProcessAccountUpn);
+let Archives = DeviceFileEvents
+    | where Timestamp > ago(1d)
+    | where ActionType == "FileCreated" and FileName matches regex @"(?i)\.(zip|7z|rar)$" and FolderPath has @"\Users\"
+    | summarize Archives = count(), ArchiveSample = make_set(FolderPath, 5), FirstArchive = min(Timestamp) by DeviceId;
+let Cloud = CloudAppEvents
+    | where Timestamp > ago(1d)
+    | where ActionType in ("FileDownloaded","FileAccessed","FileSyncDownloadedFull")
+    | summarize CloudFiles = count(), FirstCloud = min(Timestamp) by AccountUpn = tolower(tostring(RawEventData.UserId));
+NewRat
+| join kind=leftouter Archives on DeviceId
+| join kind=leftouter Cloud on AccountUpn
+| where (FirstArchive between (RatTime .. RatTime + 2h)) or (FirstCloud between (RatTime .. RatTime + 2h) and CloudFiles >= 50)
+| project RatTime, DeviceName, AccountName, AccountUpn, Tool, Archives, ArchiveSample, CloudFiles
+| order by RatTime desc

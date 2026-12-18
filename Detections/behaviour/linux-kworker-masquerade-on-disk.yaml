@@ -1,0 +1,28 @@
+title: "Linux Process Masquerading As Kernel Thread"
+id: 0dfd8616-afd5-4c5b-b8ba-d80c7c9b330f
+status: experimental
+description: "Detects a user-space process whose command line imitates a kernel thread name such as [kworker0:2], a trick Storm-3358's vshell client used. Kernel threads do not generate process creation events with a backing executable. Priority: P2."
+references:
+  - https://flare.io/learn/resources/blog/lola-ai-agent-storm-3358-artex-driven-bank-intrusions
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-18'
+tags:
+  - attack.defense_evasion
+  - attack.t1036.004
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection:
+    CommandLine|startswith:
+      - '[kworker'
+      - '[kthreadd'
+      - '[ksoftirqd'
+      - '[migration'
+      - '[rcu_'
+      - '[kswapd'
+      - '[watchdog'
+  condition: selection
+falsepositives:
+  - "Rare; some container runtimes or tools may set bracketed titles (validate binary path)"
+level: high

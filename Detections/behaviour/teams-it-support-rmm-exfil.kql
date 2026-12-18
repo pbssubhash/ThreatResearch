@@ -1,0 +1,26 @@
+// Detection: External Teams IT-support contact followed by remote access tool and M365 data pull
+// MITRE ATT&CK: T1566.004, T1656, T1219, T1530, T1567
+// Required data sources: CloudAppEvents (Teams + SharePoint/OneDrive), DeviceProcessEvents / DeviceNetworkEvents, optionally IdentityLogonEvents / SigninLogs
+// References:
+//   - https://www.cyber.gov.au/alert/australian-businesses-targeted-with-fake-it-support-calls
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/teams-it-support-rmm-exfil.yaml
+
+let window = 60m;
+let rmm = dynamic(["quickassist.exe","anydesk.exe","teamviewer.exe","screenconnect.clientservice.exe","rustdesk.exe","splashtop","zohoassist"]);
+let ext = CloudAppEvents
+| where Application == "Microsoft Teams" and ActionType == "ChatCreated"
+| where tobool(RawEventData.ParticipantInfo.HasForeignTenantUsers)
+| project ChatTime = Timestamp, AccountObjectId, AccountDisplayName;
+let rmmRun = DeviceProcessEvents
+| where FileName has_any (rmm)
+| project RmmTime = Timestamp, DeviceName, FileName, AccountObjectId = InitiatingProcessAccountObjectId;
+ext
+| join kind=inner rmmRun on AccountObjectId
+| where RmmTime between (ChatTime .. ChatTime + window)
+| join kind=leftouter (
+    CloudAppEvents
+    | where ActionType in ("FileDownloaded","FileSyncDownloadedFull")
+    | summarize Downloads = count(), FirstDl = min(Timestamp) by AccountObjectId
+  ) on AccountObjectId
+| project ChatTime, RmmTime, AccountDisplayName, DeviceName, FileName, Downloads, FirstDl
+| sort by ChatTime desc

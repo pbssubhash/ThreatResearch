@@ -1,0 +1,24 @@
+// Detection: GitHub actor triggering workflow runs on fresh branches across many repos, then deleting runs (RedisWorm-style abuse)
+// MITRE ATT&CK: T1195.002, T1552.001, T1078.004, T1070
+// Required data sources: - GitHub organization / enterprise audit log (workflows.* events, environment usage)
+// References:
+//   - https://thehackernews.com/2026/12/two-redis-engineers-github-accounts.html
+// Priority: P2 | Type: Behavior | Sigma: Detections/behaviour/github-workflow-runs-fresh-branches-deleted.yaml
+
+// Cross-repo workflow-run burst + run deletion by the same actor (Sentinel GitHub audit log connector; adjust column names to your table)
+let Window = 30m;
+let Gh = GitHubAuditLogPolling_CL
+    | where TimeGenerated > ago(3d)
+    | extend Action = tostring(action_s), Actor = tostring(actor_s), Repo = tostring(repo_s);
+let Burst = Gh
+    | where Action == "workflows.created_workflow_run"
+    | summarize Repos = dcount(Repo), RepoList = make_set(Repo, 20), Runs = count() by Actor, bin(TimeGenerated, Window)
+    | where Repos >= 3;
+let Deletes = Gh
+    | where Action == "workflows.delete_workflow_run"
+    | summarize Deleted = count(), DelRepos = make_set(Repo, 20), LastDelete = max(TimeGenerated) by Actor;
+Burst
+| join kind=leftouter Deletes on Actor
+| extend Severity = iff(Deleted > 0, "High", "Medium")
+| project TimeGenerated, Actor, Repos, Runs, RepoList, Deleted, DelRepos, LastDelete, Severity
+| order by Severity asc, Repos desc

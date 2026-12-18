@@ -1,0 +1,34 @@
+title: "Cisco ASA FTD Sensitive Configuration Command Executed"
+id: dc383ede-18b5-44a0-ad56-69db2a30a95a
+status: experimental
+description: "Detects Cisco ASA or FTD syslog command-execution messages (111008, 111010) containing sensitive configuration changes such as new privileged users, VPN, crypto, ACL or logging changes, or reloads. Useful for spotting post-exploitation after CVE-2026-131524. Priority: P2."
+references:
+  - https://www.bleepingcomputer.com/news/security/cisco-warns-of-max-severity-asa-ftd-firewall-flaw-exploited-in-attacks/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.persistence
+  - attack.defense_evasion
+  - attack.t1136.001
+  - attack.t1562.004
+logsource:
+  product: cisco
+  service: asa
+detection:
+  keywords_cmd:
+    - '%ASA-5-111008'
+    - '%ASA-5-111010'
+    - '%FTD-5-111008'
+    - '%FTD-5-111010'
+  keywords_sensitive:
+    - 'privilege 15'
+    - 'username '
+    - 'webvpn'
+    - 'crypto '
+    - 'access-list'
+    - 'no logging'
+    - 'reload'
+  condition: keywords_cmd and keywords_sensitive
+falsepositives:
+  - "Planned firewall changes by network administrators"
+level: medium

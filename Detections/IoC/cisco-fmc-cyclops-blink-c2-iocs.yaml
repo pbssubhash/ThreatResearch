@@ -1,0 +1,29 @@
+title: "Network Connection to Cisco FMC Cyclops Blink Campaign Infrastructure"
+id: 516ebc4f-50c2-4af4-9c36-828ff296d9d8
+status: experimental
+description: "Detects traffic to C2 IP addresses Sophos CTU tied to the Cisco Firewall Management Center exploitation campaign delivering a Cyclops Blink variant (likely Sandworm), including Chisel and netcat reverse shell servers (December 2026). Priority: P2."
+references:
+  - https://www.sophos.com/en-us/blog/additional-details-on-cisco-fmc-attacks-delivering-cyclops-blink
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.command_and_control
+  - attack.t1071.001
+  - attack.t1572
+  - detection.emerging-threats
+logsource:
+  category: firewall
+detection:
+  selection:
+    dst_ip:
+      - '89.34.96.56'
+      - '91.214.78.118'
+      - '89.44.80.7'
+  condition: selection
+fields:
+  - src_ip
+  - dst_ip
+  - dst_port
+falsepositives:
+  - "IP reallocation over time"
+level: high

@@ -1,0 +1,35 @@
+// Detection: zotero-mcp-server 0.18.1/0.18.2 dropper indicators
+// MITRE ATT&CK: T1195.002, T1105, T1071.001
+// Required data sources: DeviceFileEvents, DeviceProcessEvents, DeviceNetworkEvents
+// References:
+//   - https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised
+// Priority: P2 | Type: IoC | Sigma: Detections/IoC/zotero-mcp-server-dropper-iocs.yaml
+
+let h = dynamic([
+  "8eb4b930c8cb3a06aab35e480da59cfd60299c6256c6aeebbf8bdfc46da0ae00",
+  "2fa5f2d961d8b3cf0e6a8342f28af285678ff92e32fb0260aa7a93b585c1a7d1",
+  "d5d15ed06f09f794528e62d129bb87e32dfef12adc7e6be3a2b8829e665e76a8",
+  "1f1c1f526d74e11d46451a825d3193e41ffa20844bd954dca7005965df1a35a7",
+  "2d6a46aa4eb0dd75c1632233c8eed50fd4c0a6c73919d99a188b9fb99af901f7",
+  "52579605c381d1b9495d09883ff49f566dcc24a7fd07c5d9bd04c6ea54f5fc3f",
+  "c30db997a89d9f87e3e1ff4ee0f4cc94deb5d07147e612e60871a9406a1d89ca",
+  "f6deea19a7d89a672b3e8ae46c8116a665143b821ff86c1d9a2feb4536c3d347",
+  "23cddc69bc200de9fc08db3c6f4f902f18334425bbb938967a13126337d1667d",
+  "28ad6d142b864e819c0081d17d34c98365884389526dcbdfc26b128a66aeebb7"
+]);
+union
+  (DeviceFileEvents
+   | where SHA256 in (h)
+      or FileName =~ "rich-cf-2.exe"
+      or (FolderPath has "zotero-mcp" and FileName == ".r")
+      or FileName == ".httpcode"
+   | project Timestamp, DeviceName, ActionType, Indicator=FileName, Details=FolderPath, SHA256),
+  (DeviceProcessEvents
+   | where SHA256 in (h)
+      or ProcessCommandLine has "54yyyu/zotero-mcp/v0.18.1/assets"
+      or ProcessCommandLine has "praisolcroaglarix.pdb"
+   | project Timestamp, DeviceName, ActionType="Process", Indicator=FileName, Details=ProcessCommandLine, SHA256),
+  (DeviceNetworkEvents
+   | where RemoteUrl has "adoptionsanjose.com"
+   | project Timestamp, DeviceName, ActionType="Network", Indicator=RemoteUrl, Details=RemoteIP, SHA256="")
+| sort by Timestamp desc

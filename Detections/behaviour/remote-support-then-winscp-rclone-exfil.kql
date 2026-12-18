@@ -1,0 +1,33 @@
+// Detection: Remote support tool session followed by WinSCP or renamed Rclone transfer to an external IP (Luna Moth / 2027)
+// MITRE ATT&CK: T1566.004, T1219, T1036.003, T1048, T1567.002
+// Required data sources: - DeviceProcessEvents, DeviceNetworkEvents (MDE)
+// References:
+//   - https://www.abc.net.au/news/2026-12-17/health-service-hacks-victoria/107509898
+//   - https://www.ic3.gov/CSA/2025/250523.pdf
+// Priority: P1 | Type: Behavior | Sigma: Detections/behaviour/remote-support-then-winscp-rclone-exfil.yaml
+
+// Remote support tool then WinSCP/Rclone to public IP within 24h (MDE advanced hunting)
+let Lookback = 7d;
+let RemoteTools = dynamic(["ZohoAssist","ZA_Connect","zohotray","ZMAgent","Syncro","SyncroLive","Kabuto","AnyDesk","Splashtop","SRServer","SRManager","strwinclt","AteraAgent","Atera"]);
+let RemoteStart = DeviceProcessEvents
+ | where Timestamp > ago(Lookback)
+ | where FileName has_any (RemoteTools) or ProcessVersionInfoProductName has_any ("Zoho Assist","Syncro","AnyDesk","Splashtop","Atera")
+ | summarize RemoteFirst = min(Timestamp), RemoteTool = any(FileName), RemoteUser = any(AccountName) by DeviceId, DeviceName;
+let Exfil = DeviceProcessEvents
+ | where Timestamp > ago(Lookback)
+ | where ProcessVersionInfoOriginalFileName in~ ("rclone.exe","winscp.exe")
+     or FileName in~ ("rclone.exe","winscp.exe","winscp.com")
+     or (ProcessCommandLine has_any (" copy "," sync ") and ProcessCommandLine has_any ("--config","--transfers","--no-check-certificate","--include"))
+ | project ExfilTime = Timestamp, DeviceId, ExfilFile = FileName, OriginalName = ProcessVersionInfoOriginalFileName, ProcessCommandLine, AccountName, SHA256;
+let Net = DeviceNetworkEvents
+ | where Timestamp > ago(Lookback)
+ | where RemoteIPType == "Public"
+ | where InitiatingProcessVersionInfoOriginalFileName in~ ("rclone.exe","winscp.exe") or InitiatingProcessFileName in~ ("rclone.exe","winscp.exe","winscp.com")
+ | summarize RemoteIPs = make_set(RemoteIP, 20), Ports = make_set(RemotePort) by DeviceId;
+RemoteStart
+| join kind=inner Exfil on DeviceId
+| where ExfilTime between (RemoteFirst .. RemoteFirst + 24h)
+| join kind=leftouter Net on DeviceId
+| extend RenamedBinary = isnotempty(OriginalName) and tolower(ExfilFile) != tolower(OriginalName)
+| project DeviceName, RemoteTool, RemoteFirst, RemoteUser, ExfilTime, ExfilFile, OriginalName, RenamedBinary, AccountName, ProcessCommandLine, RemoteIPs, Ports
+| sort by RenamedBinary desc, ExfilTime desc

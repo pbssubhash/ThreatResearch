@@ -1,0 +1,40 @@
+title: "Caspian Raven C2 Infrastructure Domain and VPS IPs"
+id: f691a923-918e-4a9b-a542-68d9c87aa13b
+status: experimental
+description: "Detects network connections, DNS lookups, or file hashes associated with Caspian Raven C2 infrastructure published by Check Point Research (regiontoday.com and related VPS IPs, plus maldoc and download.py MD5s). Reactive detection for the Russia-aligned campaign overlapping TAG-110/APT28. Priority: P2. Excludes CPR-marked benign infrastructure (145.224.109.36, Plink, cloudflared MSI)."
+references:
+  - https://research.checkpoint.com/2026/caspian-raven-targets-energy-and-defense-across-the-caucasus/
+  - https://thehackernews.com/2026/12/russia-linked-caspian-raven-hackers.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-10'
+tags:
+  - attack.command_and_control
+  - attack.t1071.001
+  - attack.initial_access
+  - attack.t1566.001
+  - attack.t1090.002
+logsource:
+  category: network_connection
+  product: windows
+detection:
+  selection_domain:
+    DestinationHostname|contains: 'regiontoday.com'
+  selection_subdomain:
+    DestinationHostname|endswith: '.regiontoday.com'
+  selection_ip:
+    DestinationIp:
+      - '5.180.20.229'
+      - '45.11.181.125'
+      - '185.32.124.201'
+      - '185.120.78.88'
+      - '143.20.97.146'
+      - '46.30.188.124'
+  selection_md5:
+    Hashes|contains:
+      - 'MD5=5dfa47b84bb4738e7ec7b38c9bf853bb'
+      - 'MD5=4cd50ab93b32ec271abf5d7248a31d8f'
+  condition: selection_domain or selection_subdomain or selection_ip or selection_md5
+falsepositives:
+  - "Authorized malware analysis or security testing against published Caspian Raven IoCs"
+  - "Shared or reassigned VPS infrastructure after campaign rotation"
+level: medium

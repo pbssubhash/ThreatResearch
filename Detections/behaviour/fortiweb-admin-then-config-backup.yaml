@@ -1,0 +1,31 @@
+title: "FortiWeb Administrator Account Created From Non-Allowlisted Source"
+id: 5ff8dfcd-4e2e-43ee-82ac-0a4d81722e6e
+status: experimental
+description: "Detects creation of a new FortiWeb administrator account, as abused after CVE-2026-142383 exploitation. Pair with the KQL correlation for login and config backup by the new account. Priority: P2."
+references:
+  - https://thehackernews.com/2026/12/hackers-exploit-critical-fortiweb-flaw.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-18'
+tags:
+  - attack.persistence
+  - attack.t1136.001
+logsource:
+  product: fortiweb
+  service: event
+detection:
+  selection_type:
+    type: 'event'
+    subtype: 'system'
+  selection_action:
+    msg|contains|all:
+      - 'admin'
+      - 'add'
+  filter_allowlist:
+    srcip|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+  condition: 'all of selection_* and not filter_allowlist'
+falsepositives:
+  - "Planned admin onboarding from an unexpected network (validate with change tickets)"
+level: high

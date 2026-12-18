@@ -1,0 +1,15 @@
+// GitHub Stolen Token CI Secret Theft & Unreviewed Release Tagging - Sentinel
+let Lookback = 7d;
+GitHubAuditLogs_CL
+| where TimeGenerated > ago(Lookback)
+| where action_s in ("integration_installation.unsuspend", "release.create", "git.clone", "repo.download_zip", "workflows.update")
+   or user_agent_s has "OpenCode"
+| summarize
+    Actions = make_set(action_s),
+    Repos = dcount(repo_s),
+    UnsuspendCount = countif(action_s == "integration_installation.unsuspend"),
+    ReleaseCount = countif(action_s == "release.create"),
+    CloneCount = countif(action_s in ("git.clone", "repo.download_zip"))
+    by actor_s, bin(TimeGenerated, 1h)
+| where UnsuspendCount >= 3 or (CloneCount >= 10 and ReleaseCount >= 1) or Actions has "workflows.update"
+| sort by TimeGenerated desc

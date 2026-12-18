@@ -1,0 +1,31 @@
+title: "GitHub Push Bypassing Branch Protection or Protection Rule Weakened"
+id: 3e5b0091-d253-4002-bda0-c9dd02e63de7
+status: experimental
+description: "Detects pushes that override branch protection and changes that weaken protected-branch rules, the precondition for direct-to-main malicious commits such as the Bex supply-chain attack that turned public GitHub Actions logs into a secret exfiltration channel (December 2026). Priority: P3."
+references:
+  - https://thehackernews.com/2026/12/bex-supply-chain-attack-dumps.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.initial_access
+  - attack.persistence
+  - attack.t1195.002
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: GitHub organization or enterprise audit log streaming'
+detection:
+  selection:
+    action:
+      - 'protected_branch.policy_override'
+      - 'protected_branch.destroy'
+      - 'protected_branch.update_admin_enforced'
+      - 'protected_branch.update_pull_request_reviews_enforcement_level'
+  condition: selection
+fields:
+  - actor
+  - repo
+  - action
+falsepositives:
+  - "Emergency hotfixes by repository admins; require a linked change ticket"
+level: medium

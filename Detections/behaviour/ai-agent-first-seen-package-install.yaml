@@ -1,0 +1,40 @@
+title: "Package Install Launched From AI Coding Agent Process Tree"
+id: 8e04fe46-008b-4f38-bfbb-ddbe6da8e34c
+status: experimental
+description: "Detects package manager installs spawned by AI coding agents, which can fetch attacker-claimed packages referenced by stale agent skills (skill rotsquatting). Intended as a hunting base; pair with first-seen package logic in the SIEM. Priority: P3."
+references:
+  - https://thehackernews.com/2026/12/ai-agents-at-fortune-500-firms-download.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-18'
+tags:
+  - attack.initial_access
+  - attack.t1195.001
+logsource:
+  category: process_creation
+detection:
+  selection_pkg:
+    CommandLine|contains:
+      - 'npm install'
+      - 'npm i '
+      - 'npx -y'
+      - 'pnpm add'
+      - 'yarn add'
+      - 'pip install'
+      - 'pip3 install'
+      - 'uv pip install'
+      - 'uvx '
+      - 'pipx install'
+  selection_agent:
+    ParentCommandLine|contains:
+      - 'claude'
+      - 'codex'
+      - 'gemini'
+      - 'cursor-agent'
+      - 'copilot'
+      - 'aider'
+      - 'goose'
+      - 'opencode'
+  condition: 'all of selection_*'
+falsepositives:
+  - "Normal agent-driven development installing well-known packages (suppress names already common in the org)"
+level: low

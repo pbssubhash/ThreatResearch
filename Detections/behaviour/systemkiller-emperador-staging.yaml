@@ -1,0 +1,55 @@
+title: "SystemKiller BYOVD Driver Service and Emperador Pre-Encryption Staging"
+id: 9b5fe757-67d1-4085-86d1-5fe528d7ec37
+status: experimental
+description: "Detects Emperador pre-encryption staging behaviors: SystemKiller kernel-driver service creation, execution from C:\\Windows\\Temp\\e\\, WUCache scheduled task, WindowsUpdate Run key persistence, LocalAccountTokenFilterPolicy enabling, and related SystemKiller/KSLDriver activity. Reactive detection based on Symantec's 9 Dec 2026 Emperador write-up; also catches renamed/rehashed variants. Priority: P1."
+references:
+  - https://www.security.com/threat-intelligence/emperador-ransomware-pivots-affiliate
+  - https://www.bleepingcomputer.com/news/security/emperador-ransomware-uses-new-systemkiller-tool-to-disable-security/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-10'
+tags:
+  - attack.defense_evasion
+  - attack.t1562.001
+  - attack.persistence
+  - attack.t1543.003
+  - attack.privilege_escalation
+  - attack.t1068
+  - attack.execution
+  - attack.t1053.005
+  - attack.t1547.001
+  - attack.t1112
+  - attack.impact
+  - attack.t1490
+  - attack.command_and_control
+  - attack.t1090
+  - attack.t1572
+logsource:
+  category: process_creation
+  product: windows
+  definition: Requires Microsoft Defender for Endpoint DeviceProcessEvents, DeviceRegistryEvents, DeviceImageLoadEvents, and DeviceEvents telemetry.
+detection:
+  selection_process:
+    Image|contains:
+      - '\Windows\Temp\e\'
+      - 'systemkiller'
+      - 'KSLDriver'
+  selection_cmdline:
+    CommandLine|contains:
+      - '--kill-svc'
+      - 'systemkiller.exe once'
+      - '-em full'
+  selection_service_reg:
+    TargetObject|endswith: '\CurrentControlSet\Services\SystemKiller'
+  selection_runkey:
+    TargetObject|endswith: '\Software\Microsoft\Windows\CurrentVersion\Run\WindowsUpdate'
+  selection_latfp:
+    TargetObject|endswith: '\LocalAccountTokenFilterPolicy'
+    Details: 'DWORD (0x00000001)'
+  selection_task:
+    EventID: 4698
+    TaskContent|contains: 'WUCache'
+  condition: selection_process or selection_cmdline or selection_service_reg or selection_runkey or selection_latfp or selection_task
+falsepositives:
+  - "Authorized red team or malware analysis labs simulating ransomware staging"
+  - "Legitimate software installing drivers or Run keys named similarly (validate path and command line)"
+level: high

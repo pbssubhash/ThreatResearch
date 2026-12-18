@@ -1,0 +1,33 @@
+// Detection: Popup Maker WordPress supply chain loader domain wpopupmakerr.com and follow-on login IPs
+// MITRE ATT&CK: T1195.002, T1189, T1505.003, T1136
+// Required data sources: DeviceNetworkEvents, DeviceEvents (DnsQueryResponse), DeviceFileEvents (MDE); CommonSecurityLog (proxy/firewall). WordPress-side artefacts (plugin, cron, options) need web host access and are listed in the Wordfence post.
+// References:
+//   - https://www.wordfence.com/blog/2026/12/popup-maker-supply-chain-compromise/
+// Priority: P3 | Type: IoC | Sigma: Detections/IoC/popup-maker-wpopupmakerr-iocs.yaml
+
+// Popup Maker supply chain: loader domain, loader hash, follow-on login IPs (Defender XDR / Sentinel)
+let Lookback = 30d;
+let BadDomain = "wpopupmakerr.com";
+let LoaderSha = "b587b7d74b3d09e07f50fa413abdd6d16a73b3724bfac60cebc3cb80bc8f5589";
+let BadIps = dynamic(["161.97.157.182", "120.24.47.192"]);
+union
+(DeviceNetworkEvents
+    | where Timestamp > ago(Lookback)
+    | where RemoteUrl has BadDomain or RemoteIP in (BadIps)
+    | project Timestamp, DeviceName, Signal = "Connection", Detail = strcat(RemoteUrl, " ", RemoteIP), Process = InitiatingProcessFileName, User = InitiatingProcessAccountName),
+(DeviceEvents
+    | where Timestamp > ago(Lookback)
+    | where ActionType == "DnsQueryResponse"
+    | extend Query = tostring(parse_json(AdditionalFields).DnsQueryString)
+    | where Query has BadDomain
+    | project Timestamp, DeviceName, Signal = "DNS", Detail = Query, Process = InitiatingProcessFileName, User = InitiatingProcessAccountName),
+(DeviceFileEvents
+    | where Timestamp > ago(Lookback)
+    | where SHA256 == LoaderSha
+    | project Timestamp, DeviceName, Signal = "Loader file", Detail = FolderPath, Process = InitiatingProcessFileName, User = InitiatingProcessAccountName),
+(CommonSecurityLog
+    | where TimeGenerated > ago(Lookback)
+    | where RequestURL has BadDomain or DestinationHostName has BadDomain or SourceIP in (BadIps)
+    | project Timestamp = TimeGenerated, DeviceName = coalesce(SourceHostName, SourceIP), Signal = strcat("Proxy/FW ", DeviceVendor), Detail = coalesce(RequestURL, DestinationIP), Process = "", User = SourceUserName)
+| summarize FirstSeen = min(Timestamp), LastSeen = max(Timestamp), Signals = make_set(Signal), Details = make_set(Detail, 20), Users = make_set(User, 10) by DeviceName
+| order by FirstSeen desc

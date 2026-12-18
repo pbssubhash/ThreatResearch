@@ -1,0 +1,29 @@
+// Detection: Malicious Open VSX Solidity linter extensions, Ethereum-C2 IPs, payload domain and hashes
+// MITRE ATT&CK: T1195.002, T1176, T1102, T1027.003, T1620
+// Required data sources: DeviceFileEvents, DeviceNetworkEvents, DeviceImageLoadEvents
+// References:
+//   - https://unit42.paloaltonetworks.com/open-vsx-solidity-malware-ethereum/
+// Priority: P2 | Type: IoC | Sigma: Detections/IoC/openvsx-solidity-linter-iocs.yaml
+
+// Open VSX Solidity typosquat campaign IoCs (MDE)
+let ExtIds = dynamic(["blanco.solidity", "crypto.solidity", "ethers.solidity", "hard-hat.hardhat-solidity", "hardhat.solidity", "jaunblanco.solidity-vscode-ext", "juan-.solidity", "juanbanco-.solidity", "juanblancows.solidity", "juanblanco--.solidity", "juanblanoc.solidity", "juunfranbIanco.solidity", "juannegro.solidity", "sepolia.solidity", "sol.solidity-vscode-ext", "web3.solidity"]);
+let Ips = dynamic(["91.108.240.156", "107.189.16.215", "107.189.27.46", "107.189.27.233", "178.16.54.222", "193.57.9.17", "193.57.9.155", "216.126.231.122", "158.173.51.187"]);
+let Domains = dynamic(["secure-efficient2.su"]);
+let Hashes = dynamic(["c14a969fb2a07d76a88c8a258a989928680c7fed85472726137d9f00fe7a9c5e", "60d54e63622e49921750f1720ed2e1ab52fe12e37412b5a4bf8e7d85defdef11", "80d2672e2599732d3c0ae2a4cd0d1e3fe4d555a60273ce33feb99db3f34d250f", "b601776817363b96295119f7221338a122d5247a35a77a64b04f286e1bbcc565", "9b73e7cd4e1425e770392549d8df46c706139ef476f4f7b9ac405165dc8d9696"]);
+union
+(DeviceFileEvents
+    | where FolderPath has @"\extensions\"
+    | extend ExtFolder = tolower(extract(@"(?i)\\extensions\\([^\\]+)\\", 1, FolderPath))
+    | where isnotempty(ExtFolder)
+    | mv-apply Id = ExtIds to typeof(string) on (where ExtFolder startswith strcat(tolower(Id), "-"))
+    | summarize Timestamp = min(Timestamp) by DeviceName, Signal = strcat("Extension installed: ", ExtFolder), InitiatingProcessFileName),
+(DeviceNetworkEvents
+    | where RemoteIP in (Ips) or RemoteUrl has_any (Domains)
+    | project Timestamp, DeviceName, Signal = strcat("C2: ", RemoteIP, " ", RemoteUrl), InitiatingProcessFileName),
+(DeviceFileEvents
+    | where SHA256 in (Hashes)
+    | project Timestamp, DeviceName, Signal = strcat("Hash: ", FolderPath), InitiatingProcessFileName),
+(DeviceImageLoadEvents
+    | where SHA256 in (Hashes) or FileName =~ "Fiber.Program.dll"
+    | project Timestamp, DeviceName, Signal = strcat("Image load: ", FileName), InitiatingProcessFileName)
+| order by Timestamp desc

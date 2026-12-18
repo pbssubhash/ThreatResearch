@@ -1,0 +1,26 @@
+title: "Booba Project Ransomware Note or Encrypted File Extension"
+id: f698c8ad-1699-4d5c-8fdc-83fa257d6e73
+status: experimental
+description: "Detects creation of the booba.txt ransom note or files with the .booba extension used by the Booba Project (CL-CRI-1316) double-extortion ransomware group (Unit 42, December 2026). Priority: P2."
+references:
+  - https://unit42.paloaltonetworks.com/booba-project-extortion/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.impact
+  - attack.t1486
+  - detection.emerging-threats
+logsource:
+  product: windows
+  category: file_event
+detection:
+  selection:
+    - TargetFilename|endswith: '\\booba.txt'
+    - TargetFilename|endswith: '.booba'
+  condition: selection
+fields:
+  - Image
+  - TargetFilename
+falsepositives:
+  - "Unlikely"
+level: critical

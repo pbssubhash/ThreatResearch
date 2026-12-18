@@ -1,0 +1,45 @@
+title: "Malicious Open VSX Solidity Extension Installed"
+id: b8535c81-866d-458c-b697-34b03355960f
+status: experimental
+description: "Detects files written under a VS Code / VS Code fork extensions directory for one of the 16 typosquatted Solidity extensions Unit 42 tied to an Ethereum smart-contract C2 campaign (December 2026). Priority: P2."
+references:
+  - https://unit42.paloaltonetworks.com/open-vsx-solidity-malware-ethereum/
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-16'
+tags:
+  - attack.persistence
+  - attack.initial_access
+  - attack.t1176
+  - attack.t1195.002
+  - detection.emerging-threats
+logsource:
+  product: windows
+  category: file_event
+detection:
+  selection_dir:
+    TargetFilename|contains: '\\extensions\'
+  selection_ext:
+    TargetFilename|contains:
+      - '\\extensions\blanco.solidity-'
+      - '\\extensions\crypto.solidity-'
+      - '\\extensions\ethers.solidity-'
+      - '\\extensions\hard-hat.hardhat-solidity-'
+      - '\\extensions\hardhat.solidity-'
+      - '\\extensions\jaunblanco.solidity-vscode-ext-'
+      - '\\extensions\juan-.solidity-'
+      - '\\extensions\juanbanco-.solidity-'
+      - '\\extensions\juanblancows.solidity-'
+      - '\\extensions\juanblanco--.solidity-'
+      - '\\extensions\juanblanoc.solidity-'
+      - '\\extensions\juunfranbIanco.solidity-'
+      - '\\extensions\juannegro.solidity-'
+      - '\\extensions\sepolia.solidity-'
+      - '\\extensions\sol.solidity-vscode-ext-'
+      - '\\extensions\web3.solidity-'
+  condition: 'all of selection_*'
+fields:
+  - Image
+  - TargetFilename
+falsepositives:
+  - "Unlikely; IDs are typosquats of legitimate Solidity extensions (verify exact publisher.name)"
+level: high

@@ -1,0 +1,44 @@
+title: "AI Hulud Worm Indicators Abra-Cadabra Domains Kit Blobs and GitHub Markers"
+id: 01f89b2e-48d7-4e72-af4c-b7865bd8930b
+status: experimental
+description: "Detects AI Hulud worm indicators from AIR Research Lab: abra-cadabra.cfd / abra-cadabra.sbs C2, ~/.cheopis/bun paths, CHEOPIS_BUN_CACHE / DontRevokeOrItGoesBoom markers, large .github/setup.js, and related GitHub action/repo markers. Reactive to the live campaign. Priority: P1. Uses only indicators explicitly published in the idea source (no invented hashes/IPs)."
+references:
+  - https://www.air.security/blog-posts/ai-hulud
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-12'
+tags:
+  - attack.initial_access
+  - attack.t1195.002
+  - attack.command_and_control
+  - attack.t1071.001
+  - attack.exfiltration
+  - attack.t1567
+logsource:
+  category: network_connection
+  definition: Requires DeviceNetworkEvents/DNS plus DeviceFileEvents and DeviceProcessEvents for host markers.
+detection:
+  selection_domain:
+    DestinationHostname|contains:
+      - 'abra-cadabra.cfd'
+      - 'abra-cadabra.sbs'
+  selection_subdomain:
+    DestinationHostname|endswith:
+      - '.abra-cadabra.cfd'
+      - '.abra-cadabra.sbs'
+  selection_cheopis:
+    TargetFilename|contains:
+      - '\.cheopis\'
+      - '/.cheopis/'
+  selection_setup_js:
+    TargetFilename|endswith: '\.github\setup.js'
+  selection_markers:
+    CommandLine|contains:
+      - 'CHEOPIS_BUN_CACHE'
+      - 'DontRevokeOrItGoesBoom'
+      - 'deploy-pipeline-action'
+      - 'Abra Teams Live'
+  condition: selection_domain or selection_subdomain or selection_cheopis or selection_setup_js or selection_markers
+falsepositives:
+  - "Security research replaying published AI Hulud indicators"
+  - "Benign repos mentioning deploy-pipeline-action strings without the malicious blob markers (correlate with network/cheopis hits)"
+level: critical

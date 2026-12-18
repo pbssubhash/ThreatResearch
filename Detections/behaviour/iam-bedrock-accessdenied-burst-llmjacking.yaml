@@ -1,0 +1,38 @@
+title: "AWS Bedrock Access By IAM User Access Key With Access Denied"
+id: e21bee5c-3647-4424-9b3e-71a694bfea8e
+status: experimental
+description: "Detects Amazon Bedrock model invocation or discovery API calls by long-lived IAM user access keys that are denied, a pattern seen when stolen CI keys were used to attempt AI inference (Julia CI compromise, December 2026). Aggregate per access key to spot bursts. Priority: P2."
+references:
+  - https://thehackernews.com/2026/12/hackers-breach-julia-programming.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-17'
+tags:
+  - attack.impact
+  - attack.initial_access
+  - attack.t1496
+  - attack.t1078.004
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection_bedrock:
+    eventSource: 'bedrock.amazonaws.com'
+    eventName:
+      - 'InvokeModel'
+      - 'InvokeModelWithResponseStream'
+      - 'Converse'
+      - 'ConverseStream'
+      - 'ListFoundationModels'
+      - 'GetFoundationModelAvailability'
+      - 'PutUseCaseForModelAccess'
+  selection_principal:
+    userIdentity.type: 'IAMUser'
+  selection_denied:
+    errorCode:
+      - 'AccessDenied'
+      - 'AccessDeniedException'
+      - 'UnauthorizedOperation'
+  condition: 'all of selection_*'
+falsepositives:
+  - "Developers testing Bedrock with under-scoped IAM user keys"
+level: medium
