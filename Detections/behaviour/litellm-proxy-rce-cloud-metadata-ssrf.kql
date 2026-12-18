@@ -1,0 +1,19 @@
+// LiteLLM Proxy RCE / Metadata SSRF / Guardrail Abuse - MDE & Sentinel
+let Lookback = 7d;
+union isfuzzy=true
+(DeviceProcessEvents
+ | where Timestamp > ago(Lookback)
+ | where InitiatingProcessCommandLine has "litellm"
+ | where FileName in~ ("sh", "bash", "dash", "curl", "wget", "env", "printenv", "id", "whoami")
+ | project Timestamp, Source="MDE_Process", DeviceName, InitiatingProcessCommandLine, Detail=ProcessCommandLine),
+(DeviceNetworkEvents
+ | where Timestamp > ago(Lookback)
+ | where InitiatingProcessCommandLine has "litellm"
+ | where RemoteIP == "169.254.169.254"
+ | project Timestamp, Source="MDE_IMDS", DeviceName, InitiatingProcessCommandLine, Detail=strcat(RemoteIP, ":", RemotePort)),
+(ContainerLogV2
+ | where TimeGenerated > ago(Lookback)
+ | where ContainerName has "litellm"
+ | where LogMessage has_any ("proxy_admin", "custom_code", "169.254.169.254", "max_budget")
+ | project Timestamp=TimeGenerated, Source="ContainerLogV2", DeviceName=Computer, InitiatingProcessCommandLine=ContainerName, Detail=tostring(LogMessage))
+| sort by Timestamp desc

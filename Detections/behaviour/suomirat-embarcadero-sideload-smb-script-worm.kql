@@ -1,0 +1,20 @@
+// SUOMIRAT Embarcadero DLL Sideloading & SMB Script Worming - MDE
+let Lookback = 7d;
+let ScriptExts = dynamic([".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse"]);
+let Sideload =
+    DeviceImageLoadEvents
+    | where Timestamp > ago(Lookback)
+    | where InitiatingProcessVersionInfoCompanyName has "Embarcadero"
+    | where InitiatingProcessFolderPath has_any ("\Users\", "\ProgramData\", "\Temp\")
+    | where FolderPath has_any ("\Users\", "\ProgramData\", "\Temp\")
+    | project Timestamp, Hunt="EmbarcaderoSideload", DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath, Target=FolderPath;
+let SmbWorm =
+    DeviceFileEvents
+    | where Timestamp > ago(Lookback)
+    | where ActionType in ("FileModified", "FileCreated")
+    | where FolderPath startswith "\\" and FileName has_any (ScriptExts)
+    | summarize ModifiedScripts = dcount(strcat(FolderPath, "\", FileName)), SampleFiles = make_set(FileName, 5) by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(Timestamp, 10m)
+    | where ModifiedScripts >= 3
+    | project Timestamp, Hunt="SmbScriptWorming", DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath=InitiatingProcessAccountName, Target=tostring(SampleFiles);
+union Sideload, SmbWorm
+| sort by Timestamp desc

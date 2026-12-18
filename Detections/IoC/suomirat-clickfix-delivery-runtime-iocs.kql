@@ -1,0 +1,18 @@
+// SUOMIRAT ClickFix IoC Hunt (REF1732) - MDE
+let DeliveryPaths = dynamic(["/ue/c/", "/ue/x/", "/ue/b/", "/asset-cache/fjs"]);
+let SuomiTokens = dynamic(["SUOMI_WORKER=1", "SUOMI_AGENT=1", "SUOMI_BROWSER=1", "suomi_com_guard_", "suomi_wd_guard_"]);
+let Lookback = 14d;
+union isfuzzy=true
+(DeviceProcessEvents
+ | where Timestamp > ago(Lookback)
+ | where ProcessCommandLine has_any (DeliveryPaths) or ProcessCommandLine has_any (SuomiTokens)
+ | project Timestamp, Table="DeviceProcessEvents", DeviceName, AccountName, InitiatingProcessFileName, FileName, Detail=ProcessCommandLine),
+(DeviceNetworkEvents
+ | where Timestamp > ago(Lookback)
+ | where RemoteUrl has_any (DeliveryPaths)
+ | project Timestamp, Table="DeviceNetworkEvents", DeviceName, AccountName=InitiatingProcessAccountName, InitiatingProcessFileName, FileName="", Detail=RemoteUrl),
+(DeviceEvents
+ | where Timestamp > ago(Lookback)
+ | where AdditionalFields has_any (SuomiTokens)
+ | project Timestamp, Table="DeviceEvents", DeviceName, AccountName, InitiatingProcessFileName, FileName, Detail=tostring(AdditionalFields))
+| sort by Timestamp desc

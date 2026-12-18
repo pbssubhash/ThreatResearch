@@ -1,0 +1,32 @@
+title: "SUOMIRAT ClickFix Delivery Paths and Runtime Environment Variables"
+id: 85b3c6a4-2fd7-4679-8bfd-b2af0ef832fd
+status: experimental
+description: "Detects command-line execution of KongTuke ClickFix bootstrap routes and SUOMIRAT runtime environment variables reported by Elastic Security Labs (REF1732). Priority: P1."
+references:
+  - https://thehackernews.com/2026/12/new-rust-based-suomirat-backdoor-with.html
+author: Subhash Popuri (@pbssubhash)
+date: '2026-12-19'
+tags:
+  - attack.initial_access
+  - attack.execution
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_url:
+    CommandLine|contains:
+      - '/ue/c/'
+      - '/ue/x/'
+      - '/ue/b/'
+      - '/asset-cache/fjs'
+  selection_env:
+    CommandLine|contains:
+      - 'SUOMI_WORKER=1'
+      - 'SUOMI_AGENT=1'
+      - 'SUOMI_BROWSER=1'
+      - 'suomi_com_guard_'
+      - 'suomi_wd_guard_'
+  condition: selection_url or selection_env
+falsepositives:
+  - "Unlikely; highly specific delivery paths and malware strings"
+level: high
